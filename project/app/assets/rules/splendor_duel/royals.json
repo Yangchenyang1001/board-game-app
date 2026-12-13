@@ -1,0 +1,6 @@
+[
+{"id":"Carte_1","prestige":2,"ability":"extra_turn","ability_text_en":"","ability_text_zh":"本回合结束后立即再进行一个回合（AI 自译，待校验）","verified":false,"notes":"文档未提供皇室卡英文能力原文逐字，能力按中文表映射，待官方校验补（TBD-3）"},
+{"id":"Carte_2","prestige":3,"ability":"none","ability_text_en":"","ability_text_zh":"","verified":false,"notes":"同上；无能力"},
+{"id":"Carte_3","prestige":2,"ability":"gain_privilege","ability_text_en":"","ability_text_zh":"拿1个特权；若无可用则从对手拿1个（若已持有全部3个则无事发生）（AI 自译，待校验）","verified":false,"notes":"同上"},
+{"id":"Carte_4","prestige":2,"ability":"steal_token","ability_text_en":"","ability_text_zh":"从对手拿1枚宝石或珍珠；对手没有则忽略；不能偷黄金（AI 自译，待校验）","verified":false,"notes":"同上"}
+]

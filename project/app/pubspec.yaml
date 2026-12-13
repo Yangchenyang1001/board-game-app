@@ -1,0 +1,28 @@
+name: boardgame_app
+description: 局域网桌游 App（第一期：胡闹运动会 + 璀璨宝石对决）。房主设备内嵌权威服务器。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  rules_core:
+    path: ../packages/rules_core
+  session_core:
+    path: ../packages/session_core
+  shared_preferences: ^2.3.2
+  path_provider: ^2.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/rules/magical_athlete/
+    - assets/rules/splendor_duel/

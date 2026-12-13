@@ -1,0 +1,32 @@
+# Dart / Flutter build artifacts
+.dart_tool/
+build/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Local snapshots / logs
+*.snapshot.json
+*.log
+flutter_*.log
+
+# Gradle
+.gradle/
+
+# Node
+node_modules/
+
+# Local SDK caches & toolchain state (build scripts under .sdk are kept)
+.sdk/home/
+.sdk/pub-cache/
+.sdk/tmp/
+.sdk/flutter/

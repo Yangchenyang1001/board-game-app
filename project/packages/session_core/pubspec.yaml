@@ -1,0 +1,11 @@
+name: session_core
+description: 权威会话核心（纯 Dart，无 Flutter/IO）：协议信封、房间状态机、主机编排、客户端事件缓冲、传输抽象。可 dart run 测试。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  rules_core:
+    path: ../rules_core

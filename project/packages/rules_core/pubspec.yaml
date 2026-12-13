@@ -1,0 +1,11 @@
+name: rules_core
+description: 纯 Dart 桌游规则引擎（胡闹运动会 MA / 璀璨宝石对决 SD）。禁止 import Flutter/网络/IO。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dev_dependencies:
+  test: ^1.25.0
+  lints: ^4.0.0

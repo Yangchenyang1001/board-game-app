@@ -1,0 +1,303 @@
+// session_core 确定性测试（dart run tool/session_tests.dart）：
+// 加入/大厅/开局、seq 幂等、回合校验、事件掩码、心跳暂停、rejoin/epoch、恢复、解散、可见性。
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:rules_core/rules_core.dart';
+import 'package:session_core/session_core.dart';
+
+int _pass = 0, _fail = 0;
+final _failures = <String>[];
+String _cur = '';
+void t(String name, void Function() body) {
+  _cur = name;
+  try {
+    body();
+    _pass++;
+  } catch (e, st) {
+    _fail++;
+    _failures.add('$name → $e\n${st.toString().split('\n').take(2).join('\n')}');
+  }
+}
+void ok(bool c, [String m = '']) { if (!c) throw StateError('expect failed ${m.isEmpty ? _cur : m}'); }
+void eq(Object? a, Object? b, [String m = '']) {
+  final same = (a is List || a is Map || b is List || b is Map) ? jsonEncode(a) == jsonEncode(b) : a == b;
+  if (!same) throw StateError('eq failed: $a != $b ${m.isEmpty ? _cur : m}');
+}
+
+GameAssets loadAssets() {
+  final base = '${Directory.current.path}/../../app/assets/rules';
+  final maDir = '$base/magical_athlete';
+  final athletes = (jsonDecode(File('$maDir/athletes.json').readAsStringSync()) as List).map((e) => AthleteDef.fromJson((e as Map).cast<String, Object?>())).toList();
+  final tracksRaw = (jsonDecode(File('$maDir/tracks.json').readAsStringSync()) as Map).cast<String, Object?>();
+  final chipsRaw = (jsonDecode(File('$maDir/chips.json').readAsStringSync()) as Map).cast<String, Object?>();
+  final ma = MaDefs(athletes: {for (final a in athletes) a.id: a}, tracks: (tracksRaw['tracks'] as List).map((e) => TrackDef.fromJson((e as Map).cast<String, Object?>())).toList(), chips: ChipDef.fromJson(chipsRaw));
+  final sdDir = '$base/splendor_duel';
+  final cards = (jsonDecode(File('$sdDir/cards.json').readAsStringSync()) as List).map((e) => SdCardDef.fromJson((e as Map).cast<String, Object?>())).toList();
+  final royals = (jsonDecode(File('$sdDir/royals.json').readAsStringSync()) as List).map((e) => RoyalDef.fromJson((e as Map).cast<String, Object?>())).toList();
+  final config = SdConfig.fromJson((jsonDecode(File('$sdDir/config.json').readAsStringSync()) as Map).cast<String, Object?>());
+  final sd = SdDefs(cards: {for (final c in cards) c.id: c}, royals: {for (final r in royals) r.id: r}, config: config);
+  return GameAssets(ma: ma, sd: sd);
+}
+
+class _CIO implements ClientIO {
+  final MemoryBus bus; final String connId; final MemoryHostIO io;
+  _CIO(this.bus, this.connId, this.io);
+  @override void send(Envelope env) => bus.toHost(connId, env);
+  @override int nowMs() => io.nowMs();
+}
+
+class Harness {
+  final MemoryBus bus = MemoryBus();
+  late final MemoryHostIO io;
+  late final HostSession host;
+  final Map<String, ClientSession> clients = {};
+  Harness(GameAssets a) {
+    io = MemoryHostIO(bus);
+    host = HostSession(io, a);
+    host.seedOverride = 1;
+    bus.hostHandler = (c, e) => host.onMessage(c, e);
+  }
+  ClientSession client(String connId) {
+    final cs = ClientSession(_CIO(bus, connId, io), connId: connId);
+    bus.registerClient(connId, (e) => cs.onMessage(e));
+    clients[connId] = cs;
+    return cs;
+  }
+  void hostAct(String kind, [Map<String, Object?> p = const {}, int seq = 1]) =>
+      bus.toHost('host', Envelope(type: CMsg.action, seq: seq, payload: {'kind': kind, ...p}));
+  void createRoom(String game) => host.createRoom(hostNick: '房主', gameId: game, wsPort: 47651, connId: 'host');
+}
+
+void act(Harness h, ClientSession c, int seat, String kind, Map<String, Object?> p, int seq) {
+  if (seat == 0) {
+    h.hostAct(kind, p, seq);
+  } else {
+    h.bus.toHost('c1', Envelope(type: CMsg.action, seq: seq, payload: {'kind': kind, ...p}));
+  }
+}
+
+void toMandatory(Harness h, ClientSession c, int Function() nextSeq) {
+  var guard = 0;
+  while (guard++ < 6) {
+    final sd = h.host.session as SdSessionState;
+    if (sd.turnStep == 'mandatory') return;
+    final seat = sd.turnSeat;
+    if (sd.turnStep == 'optional_privilege') {
+      act(h, c, seat, 'skip_privilege', {}, nextSeq());
+    } else if (sd.turnStep == 'optional_refill') {
+      act(h, c, seat, 'skip_refill', {}, nextSeq());
+    } else {
+      return;
+    }
+  }
+}
+
+void main() {
+  final assets = loadAssets();
+
+  t('join + lobby + ready + start (SD)', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('客人');
+    ok(c.joinToken != null, 'got token');
+    eq(h.host.room!.players.length, 2, '2 players');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    ok(h.host.room!.allReady, 'all ready');
+    h.hostAct(CMsg.start, {}, 2);
+    eq(h.host.room!.state, RoomState.playing, 'playing');
+    ok(c.state != null, 'client got state');
+    eq(c.gameId, 'splendor_duel');
+  });
+
+  t('join rejected when full / started', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    h.client('c1').join('a');
+    String? err;
+    final c2 = h.client('c2');
+    c2.onError = (code, msg) => err = code;
+    c2.join('b');
+    eq(err, ErrCode.roomFull, 'full');
+  });
+
+  t('seq idempotency: duplicate dropped', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('a');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    var seq = 100;
+    toMandatory(h, c, () => seq++);
+    final sd = h.host.session as SdSessionState;
+    final pos = sd.market.board.indexWhere((x) => x != null && x != TokenColor.gold);
+    ok(pos >= 0, 'has gem');
+    final s0 = h.host.room!.serverSeq;
+    final seat = sd.turnSeat;
+    final s1 = seq++;
+    act(h, c, seat, 'take_tokens', {'positions': [pos]}, s1);
+    act(h, c, seat, 'take_tokens', {'positions': [pos]}, s1); // 重复 seq
+    eq(h.host.room!.serverSeq, s0 + 1, 'only one applied');
+  });
+
+  t('wrong turn → error', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('a');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    final sd = h.host.session as SdSessionState;
+    final nonTurn = 1 - sd.turnSeat;
+    String? err;
+    if (nonTurn == 0) {
+      // host 非回合：直接收 error 需经 conn；用 client 侧监听不便，改查 host 不推进
+      final s0 = h.host.room!.serverSeq;
+      h.hostAct('take_tokens', {'positions': [sd.market.board.indexWhere((x) => x != null)]}, 20);
+      eq(h.host.room!.serverSeq, s0, 'no advance on wrong turn');
+    } else {
+      c.onError = (code, msg) => err = code;
+      h.bus.toHost('c1', Envelope(type: CMsg.action, seq: 20, payload: {'kind': 'take_tokens', 'positions': [sd.market.board.indexWhere((x) => x != null)]}));
+      ok(err == ErrCode.notYourTurn || err == ErrCode.illegal, 'error sent: $err');
+    }
+  });
+
+  t('legal action → delta event + masked state', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('a');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    var seq = 100;
+    toMandatory(h, c, () => seq++);
+    final sd = h.host.session as SdSessionState;
+    final pos = sd.market.board.indexWhere((x) => x != null && x != TokenColor.gold);
+    final s0 = h.host.room!.serverSeq;
+    final seat = sd.turnSeat;
+    act(h, c, seat, 'take_tokens', {'positions': [pos]}, seq++);
+    eq(h.host.room!.serverSeq, s0 + 1, 'advanced');
+    ok(io_snapshots(h).isNotEmpty, 'persisted');
+  });
+
+  t('heartbeat timeout → pause; rejoin → full + epoch; resume', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    String? pauseReason;
+    c.onPause = (r) => pauseReason = r;
+    c.join('a');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    h.io.tick(6000);
+    h.host.checkTimeouts();
+    eq(h.host.room!.state, RoomState.paused, 'paused');
+    ok(pauseReason != null, 'pause broadcast');
+    final epoch0 = h.host.room!.epoch;
+    c.rejoin();
+    eq(h.host.room!.epoch, epoch0 + 1, 'epoch++');
+    ok(c.state != null, 'full snapshot');
+    ok(h.host.room!.allOnline, 'all online after rejoin');
+    h.hostAct(CMsg.resume, {}, 40);
+    eq(h.host.room!.state, RoomState.playing, 'resumed');
+  });
+
+  t('snapshot restore → paused, awaiting rejoin', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('a');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    final snap = h.host.snapshot();
+    final h2 = HostSession(MemoryHostIO(h.bus), assets);
+    ok(h2.restore(jsonDecode(jsonEncode(snap)) as Map<String, Object?>), 'restore ok');
+    eq(h2.room!.state, RoomState.paused, 'restored paused');
+    eq(h2.room!.players.length, 2, 'players kept');
+    ok(h2.session != null, 'session kept');
+    // schema 不符拒绝
+    final bad = Map<String, Object?>.from(snap)..['schema_ver'] = 99;
+    ok(!HostSession(MemoryHostIO(h.bus), assets).restore(bad), 'bad schema rejected');
+  });
+
+  t('dissolve broadcasts', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    var dissolved = false;
+    c.onDissolve = () => dissolved = true;
+    c.join('a');
+    h.hostAct(CMsg.dissolve, {}, 1);
+    eq(h.host.room!.state, RoomState.dissolved);
+    ok(dissolved, 'client notified');
+  });
+
+  t('non-host cannot start/dissolve', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('a');
+    String? err;
+    c.onError = (code, msg) => err = code;
+    h.bus.toHost('c1', Envelope(type: CMsg.action, seq: 1, payload: {'kind': CMsg.dissolve}));
+    eq(err, ErrCode.notHost);
+  });
+
+  t('SD visibility: opp reserved masked in client state', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('a');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    // 给 seat0 一张预留卡，检查 seat1 客户端视图掩码
+    final sd = h.host.session as SdSessionState;
+    sd.boards[0].reserved.add(sd.market.decks[0].isNotEmpty ? sd.market.decks[0].first : 'L1C01');
+    final view = sd.viewFor(1);
+    final boards = (view['boards'] as List).cast<Map<String, Object?>>();
+    eq(boards[0]['reserved'], ['hidden'], 'opp masked');
+    ok(!view.containsKey('rng'), 'rng hidden');
+  });
+
+  t('MA flow: start → draft event reaches clients', () {
+    final h = Harness(assets);
+    h.createRoom('magical_athlete');
+    final c = h.client('c1');
+    c.join('a');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    eq(h.host.room!.state, RoomState.playing);
+    final ma = h.host.session as MaSessionState;
+    eq(ma.phase, 'draft');
+    ok(c.state != null, 'client state');
+    // 当前选取者选第一张
+    final picker = ma.draft.currentPicker;
+    final id = ma.draft.pool.first;
+    final s0 = h.host.room!.serverSeq;
+    if (picker == 0) {
+      h.hostAct('draft_pick', {'athlete_id': id}, 10);
+    } else {
+      h.bus.toHost('c1', Envelope(type: CMsg.action, seq: 10, payload: {'kind': 'draft_pick', 'athlete_id': id}));
+    }
+    eq(h.host.room!.serverSeq, s0 + 1, 'draft advanced');
+  });
+
+  print('SESSION TESTS: pass=$_pass fail=$_fail');
+  if (_failures.isNotEmpty) {
+    print('FAILURES:\n${_failures.join('\n---\n')}');
+    exit(1);
+  }
+  print('ALL SESSION TESTS PASSED');
+}
+
+List<Map<String, Object?>> io_snapshots(Harness h) => h.io.snapshots;

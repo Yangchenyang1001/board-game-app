@@ -1,0 +1,14 @@
+name: rules_lint
+description: 规则数据 lint（提交前跑；禁止放运行时逻辑）。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  rules_core:
+    path: ../packages/rules_core
+
+dev_dependencies:
+  lints: ^4.0.0
