@@ -53,13 +53,15 @@ class MaDraft {
     required this.firstRolls,
   });
 
-  int get currentPicker => pickOrder[pickCursor];
+  int get currentPicker =>
+      pickCursor < pickOrder.length ? pickOrder[pickCursor] : -1;
 
   Map<String, Object?> toJson() => {
         'round': round,
         'pool': pool,
         'pick_order': pickOrder,
         'pick_cursor': pickCursor,
+        'current_picker': currentPicker,
         'teams': {for (final e in teams.entries) '${e.key}': e.value},
         'first_pick_seat': firstPickSeat,
         'first_rolls': firstRolls,
