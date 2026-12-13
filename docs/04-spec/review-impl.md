@@ -60,12 +60,12 @@ project/
 |---|---|---|
 | MA 引擎 | dart run tool/ma_tests.dart | pass=46 fail=0 |
 | SD 引擎 | dart run tool/sd_tests.dart | pass=32 fail=0 |
-| 会话层 | dart run tool/session_tests.dart | pass=11 fail=0 |
+| 会话层 | dart run tool/session_tests.dart | pass=12 fail=0 |
 | 静态分析 | flutter analyze（app） | No issues found |
 | Widget 冒烟 | flutter test（app） | All tests passed（首页渲染创建/加入入口） |
 | Android APK | .sdk\build-apk-ascii.ps1（flutter build apk --release，G 盘英文镜像） | **成功**：app-release.apk 49.7MB，package com.cuphead.boardgame.boardgame_app，versionName 0.1.0，minSdk 24 / targetSdk 36，native-code arm64-v8a/armeabi-v7a/x86_64，label 局域网桌游派对 |
 
-合计 89 条自动化用例通过 + release APK 出包。引擎/会话用 `dart run`（进程内）；analyze/test/APK 需英文路径工具链（I-08/I-09/I-11）。APK 产物：project/app/build/app/outputs/flutter-apk/app-release.apk（G 盘镜像构建后回拷）。
+合计 90 条自动化用例通过（MA 46 + SD 32 + 会话 12）+ release APK 出包。引擎/会话用 `dart run`（进程内）；analyze/test/APK 需英文路径工具链（I-08/I-09/I-11）。APK 产物：project/app/build/app/outputs/flutter-apk/app-release.apk（G 盘镜像构建后回拷）。
 
 ## 4. 安卓构建工具链（已搭建）与剩余阻塞
 
@@ -131,3 +131,26 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 - 每能力断言级用例清单细化（spec §12，G2-6 执行时产出）。
 - 二期：2026-08 新版出手顺序配置位、Double Racer、房主迁移（TBD-7）。
 - App 图标/启动图当前为 flutter 默认，发布前替换茶杯头风格美术。
+
+## 8. 模拟器联调 bug 修复（B-xx，用户截图驱动）
+
+> 双安卓模拟器（emulator-5554 房主 / emulator-5556 客机，adb forward tcp:47651 互通）实机点测，按用户截图逐个修复。每修一轮用 `.sdk\update-app.ps1`（robocopy 镜像→`build apk --debug`→adb install -r 两台）推送，约 2 分钟。**必须 --debug**：已装 debug 包，release 签名不同 install -r 会失败。
+
+| 编号 | 现象（用户截图） | 根因 | 修复 |
+|---|---|---|---|
+| B-01 | 点「加入」后页面无反馈，不知成功与否（m04213） | join_page 加入按钮无 loading/禁用态，成功无吐司、不自动进大厅 | 重写 join_page.dart：connecting→按钮「正在加入…」+禁用+进度行；监听 store，inRoom false→true 绿吐司「已加入房间」+自动 pop 露出大厅；connectError 红吐司+红字贴按钮 |
+| B-02 | 派员页能选到「不在本队」的运动员，确认报「flip_flop 不在本队」（m04269） | **重连/rejoin 全量快照不恢复 playerId**：进程重启后 ClientSession.playerId=null，走 prefs 旧 token rejoin→full 快照不含 player_id→mySeat 回退 0→UI 显示房主(seat0)队伍，但主机按客机真实 seat1 校验→拒绝 | host_session._rejoin full payload 增 `player_id`+`seat`；client_session full 分支恢复 playerId；app_store.onError 对 badToken（房主重建房间致旧 token 失效）清 token 自动重新 join；新增回归测试「rejoin restores playerId」 |
+| B-03 | 轮抽页房主永远显示「你的回合」可点，但点了报「非当前选取者」；客机永远「等待」无法选（模拟器联调实测） | **视图键名不一致**：MaDraft.toJson 只发 `pick_order`/`pick_cursor`，UI 却读 `d['currentPicker']`（camelCase）→恒 null→回退 0→picker 恒为 0：房主(seat0)恒判 myTurn、客机(seat1)恒判非 myTurn | MaDraft.toJson 增 `current_picker`；UI 改读 `d['current_picker']`；currentPicker getter 加越界保护（pickCursor==length 时返 -1，避免轮抽结束后 toJson 触发 RangeError）。全 UI 仅此一处 camelCase 键名错配（已 grep 确认） |
+
+注：MA two_player 变体每队 8 名（4 场×每场 2 名），派员页列 8 名本身正确；B-02 是座位错位而非数量错。会话测试 11→**12**（新增 rejoin 身份恢复回归用例）。
+
+## 9. 体验优化（E-xx，用户反馈驱动）
+
+| 编号 | 反馈 | 实现 |
+|---|---|---|
+| E-01 | 「官方桌游有角色图标，你这都是字没有念的欲望。改成只展示角色图标，点击图标后展示具体技能描述」（m04537） | 新增 `project/app/lib/ui/character_avatar.dart`：36 名运动员各一个**原创**茶杯头风格矢量小怪物（`CharLook` 数据表驱动 `_CharPainter`，6 体型×4 眼型×15 头饰×4 嘴型组合，饼切眼+粗墨线+硬投影+半调网点；无官方美术资产，规避版权）。新增 `athlete_icons.dart`：`AthleteIconGrid`（头像+名字+可选/强制小标+选中/可操作角标）+ `openAthleteSheet`（底部弹层：大头像+完整技能中文描述+英文原文+操作按钮）。`ma_pages.dart` 轮抽明牌池/派员剩余队伍/能力发动选人（egg/twin/copycat/hypnotist/duel/mastermind）全部改为图标网格→点击弹技能详情→详情内按钮确认选取/派出；我的队伍、竞速泳道、单场结算名次亦加头像。删除旧 `_AthleteTile` 文字瓦片。实测：图标网格区分度高、点击弹层正确显示技能与「选取这名运动员」按钮、确认后入队且回合正确交替。analyze 无问题 |
+| E-02 | 「一直在闪凭证失效，也搜不到，也加入不了主机」（m04674） | **根因 1（凭证失效循环）**：① `host_session._join` 在 `room==null` 时误返 `badToken`（语义应为「房间已关闭」），使客户端 B-02 自动重加入逻辑误触发；② 客户端看门狗在**未加入房间**时仍周期性触发重连→重 join→`badToken`→`toast`，每 ~11s 刷一次「凭证失效」。修复：`protocol.dart` 新增 `E_ROOM_CLOSED`「房间已关闭，请重新加入」，`_join` 无房间/已解散改返该码；`app_store.dart` 看门狗与心跳加 `inRoom` 守卫（未加入不自动重连），`onError` 对终止性错误（roomClosed/roomFull/gameStarted/version）调 `_abortClient` 停重连+清凭证+清晰提示一次，badToken 自动重加入加 `_badTokenRecovering` 再入保护，`toast` 加 2.5s 同文案去抖，重连定时器加「已健康连接即停」守卫并优先用内存 token，`leaveRoom`/终止时清 prefs 旧 token。**根因 2（搜不到）**：Android WiFi 驱动默认过滤广播包，`MainActivity` 原是裸 `FlutterActivity` 未持 MulticastLock。修复：`MainActivity.kt` 增 `boardgame/multicast` MethodChannel（acquire/release 引用计数 MulticastLock），`discovery.dart` 扫描/信标 start 前 acquire、stop 时 release，信标改发受限广播+各网卡子网定向广播（/24 估算），扫描 bind 去掉 Android 不支持的 `reusePort`。Manifest 已有 `CHANGE_WIFI_MULTICAST_STATE` 权限。analyze 无问题、会话测试 12 过。注：模拟器为 NAT 网络，UDP 广播本就无法跨模拟器，发现需真机同 Wi-Fi 验证；模拟器手动加入走 adb forward（10.0.2.2:47651）。**实机验证（双模拟器）**：清数据全新启动→房主建房→客机手动加入干净进大厅(2/6)无吐司→房主解散→客机干净回首页→房主重建→客机重加入干净，+4s/+16s 截图字节一致（画面稳定无闪烁），凭证失效循环已消除 |
+| E-03 | 「没有棋盘吗只有数据，官方不是有棋盘吗？谁会玩这个纯看数字的游戏？」（m04877/m04973） | 竞速页 `_TrackView` 原为 `LinearProgressIndicator` 进度条+数字（纯数据），重写为**真正的棋盘**：每条泳道一行离散格仔轨道（`len+1` 格，`Expanded` 等宽自适应），格类型按 `SquareDef.type` 渲染——起点(芥末黄「起」)/普通(奶油/做旧纸棋盘格)/箭头(青绿➜)/绊倒(樱桃红🪨)/星(金黄⭐)/终点(黑白格🏁)；角色棋子=原创头像圆标落在当前格（`pos*cellW` 定位，越线钳制），完赛金环/当前樱桃环+▶高亮整条泳道；下方 0/5/…/30 里程刻度；顶部赛道名(温和英里/狂野荒野)+格数徽标+图例。`_BoardLane`/`_BoardCell`/`_Legend` 三个新组件。特殊格当前为占位 normal（TBD-3 待官方赛道图），渲染管线已支持 arrow/trip/star。实测双模拟器：4 泳道棋子分别停在 5/9/7/1 格，当前玩家高亮，棋盘格/起点/终点/刻度清晰，非进度条。analyze 无问题。截图 docs/screenshots/race-board-host.png、race-board-client.png |
+| E-04 | 「璀璨宝石对决一打开就报错：type 'bool' is not a subtype of type 'num?' in type cast」（m05014） | 根因：SD 视图 `extra_turn` 是 **bool**（sd_state.dart:254），而 sd_pages.dart `_TurnBanner` 用 `_i(v['extra_turn'])==1` 读取，`_i` 内 `as num?` 对 bool 抛 cast 异常→整页红屏。修复：该处改 `v['extra_turn']==true`；并把 UI 数值助手 `_i` 加 bool 容错（`v is bool ? (v?1:0) : (v as num?)?.toInt() ?? 0`）防同类潜伏崩溃。analyze 无问题，重建装机实测 SD 开局正常渲染市场金字塔+筹码盘 |
+| E-05 | 「你这个丑的 UI 配色？茶杯头也是这样看不清字？」（m05134，SD 我/对手面板深绿/深navy、回合横幅深红、胜利/特权面板深底淡字） | 根因：`inkPanel()` 直接把传入的低透明度点缀色当 `BoxDecoration.color`，合成后偏深，而文字用墨黑→深底深字不可读。修复：① `inkPanel()` 统一保证浅底——先把传入色 `Color.alphaBlend` 到奶油纸，若亮度<0.62 再提亮，确保墨黑文字可读（一处修复覆盖 SD/MA 所有面板与横幅）；② 新增 `readableOn(bg)` 按亮度选前景（浅底墨黑/深底奶油），`CartoonButton` 与 `StatusPill` 前景改用它（深红/葡萄紫按钮改白字、浅金徽章改黑字）。属可读性修复（对应 redesign-brief R-50/R-12），非整体美术重做。analyze 无问题，重建装机实测面板浅底深字清晰 |
+
