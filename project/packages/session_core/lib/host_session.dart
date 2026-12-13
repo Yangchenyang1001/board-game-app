@@ -109,7 +109,9 @@ class HostSession {
 
   void _join(String connId, Map<String, Object?> p) {
     final r = room;
-    if (r == null) return io.sendTo(connId, Envelope(type: SMsg.error, payload: {'code': ErrCode.badToken, 'msg': ErrCode.msg(ErrCode.badToken)}));
+    if (r == null || r.state == RoomState.dissolved) {
+      return io.sendTo(connId, Envelope(type: SMsg.error, payload: {'code': ErrCode.roomClosed, 'msg': ErrCode.msg(ErrCode.roomClosed)}));
+    }
     if ((p['app_ver'] as String?) != null && p['app_ver'] != '0.1.0') {
       // App 版本不一致按协议版本处理（宽松：仅协议 v 强校验）
     }
@@ -145,6 +147,10 @@ class HostSession {
       'room': r.lobbyJson(),
       'state': _maskedFor(player.seat),
       'epoch': r.epoch,
+      // 重连全量须带回本人身份：客户端进程重启后 playerId 为空，
+      // 不恢复则 mySeat 回退 0，导致看到/操作别人的队伍。
+      'player_id': player.playerId,
+      'seat': player.seat,
     }));
     _lobbyBroadcast();
     if (r.state == RoomState.paused && r.allOnline) {

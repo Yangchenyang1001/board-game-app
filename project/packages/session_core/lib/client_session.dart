@@ -104,6 +104,8 @@ class ClientSession {
       lobby = (env.payload['room'] as Map?)?.cast<String, Object?>();
       state = (env.payload['state'] as Map?)?.cast<String, Object?>();
       epoch = (env.payload['epoch'] as num?)?.toInt() ?? epoch;
+      // 恢复本人身份（进程重启后重连时 playerId 为空）。
+      playerId = (env.payload['player_id'] as String?) ?? playerId;
       lastServerSeq = env.seq;
       _actionSeq = 0;
       eventQueue.removeWhere((e) => (e['server_seq'] as num?)?.toInt() != null && (e['server_seq'] as num).toInt() <= env.seq);

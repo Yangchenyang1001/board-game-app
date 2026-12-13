@@ -53,6 +53,7 @@ class ErrCode {
   static const notYourTurn = 'E_NOT_YOUR_TURN';
   static const illegal = 'E_ILLEGAL';
   static const badToken = 'E_BAD_TOKEN';
+  static const roomClosed = 'E_ROOM_CLOSED';
   static const portBusy = 'E_PORT_BUSY';
   static const dataInvalid = 'E_DATA_INVALID';
 
@@ -65,6 +66,7 @@ class ErrCode {
     notYourTurn: '还没轮到你',
     illegal: '操作不合法',
     badToken: '凭证失效，请重新加入',
+    roomClosed: '房间已关闭，请重新加入',
     portBusy: '端口被占用，请重启App',
     dataInvalid: '规则数据错误',
   };

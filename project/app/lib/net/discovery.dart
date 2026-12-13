@@ -6,6 +6,41 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
+
+/// Android WiFi 驱动默认过滤广播/多播包；须持有 MulticastLock 才能收到发现信标。
+const MethodChannel _mcChannel = MethodChannel('boardgame/multicast');
+Future<void> _acquireMulticast() async {
+  try {
+    await _mcChannel.invokeMethod<void>('acquire');
+  } catch (_) {}
+}
+
+Future<void> _releaseMulticast() async {
+  try {
+    await _mcChannel.invokeMethod<void>('release');
+  } catch (_) {}
+}
+
+/// 广播目标：受限广播 255.255.255.255 + 各 IPv4 网卡的子网定向广播（按 /24 估算）。
+/// 部分路由/驱动只转发子网定向广播，单发受限广播会「搜不到」。
+Future<List<InternetAddress>> _broadcastTargets() async {
+  final targets = <InternetAddress>[InternetAddress('255.255.255.255')];
+  try {
+    final ifaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4, includeLoopback: false);
+    for (final ni in ifaces) {
+      for (final addr in ni.addresses) {
+        final parts = addr.address.split('.');
+        if (parts.length == 4) {
+          targets.add(InternetAddress('${parts[0]}.${parts[1]}.${parts[2]}.255'));
+        }
+      }
+    }
+  } catch (_) {}
+  return targets;
+}
+
 class Beacon {
   final String roomId;
   final String roomName;
@@ -71,14 +106,18 @@ class UdpBeacon {
 
   Future<void> start(Beacon Function() snapshot) async {
     await stop();
+    await _acquireMulticast();
     final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
     s.broadcastEnabled = true;
     _sock = s;
+    final targets = await _broadcastTargets();
     void emit() {
       try {
         final data = utf8.encode(jsonEncode(snapshot().toJson()));
         if (data.length > 512) return;
-        s.send(data, InternetAddress('255.255.255.255'), port);
+        for (final t in targets) {
+          s.send(data, t, port);
+        }
       } catch (_) {}
     }
 
@@ -91,6 +130,7 @@ class UdpBeacon {
     _timer = null;
     _sock?.close();
     _sock = null;
+    await _releaseMulticast();
   }
 }
 
@@ -103,7 +143,9 @@ class UdpScanner {
 
   Future<void> start() async {
     await stop();
-    final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, port, reuseAddress: true, reusePort: true);
+    await _acquireMulticast();
+    final s = await RawDatagramSocket.bind(InternetAddress.anyIPv4, port,
+        reuseAddress: true, reusePort: false);
     s.broadcastEnabled = true;
     _sock = s;
     _sub = s.listen((event) {
@@ -125,5 +167,6 @@ class UdpScanner {
     _sub = null;
     _sock?.close();
     _sock = null;
+    await _releaseMulticast();
   }
 }

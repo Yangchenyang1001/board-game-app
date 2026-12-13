@@ -292,6 +292,31 @@ void main() {
     eq(h.host.room!.serverSeq, s0 + 1, 'draft advanced');
   });
 
+  t('rejoin restores playerId (fresh process) → correct seat', () {
+    final h = Harness(assets);
+    h.createRoom('magical_athlete');
+    final c = h.client('c1');
+    c.join('客人');
+    final token = c.joinToken!;
+    final pid = c.playerId!;
+    final seat = h.host.room!.player(pid)!.seat;
+    eq(seat, 1, 'client is seat 1');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    // 模拟进程重启：全新 ClientSession（playerId=null），仅带旧 token 重连。
+    final c2 = ClientSession(_CIO(h.bus, 'c1', h.io), connId: 'c1');
+    h.bus.registerClient('c1', (e) => c2.onMessage(e));
+    ok(c2.playerId == null, 'fresh session has no playerId');
+    c2.joinToken = token;
+    c2.rejoin();
+    eq(c2.playerId, pid, 'playerId restored on rejoin');
+    ok(c2.state != null, 'full snapshot');
+    final players = (c2.lobby!['players'] as List).cast<Map<String, Object?>>();
+    final me = players.firstWhere((p) => p['player_id'] == c2.playerId);
+    eq(me['seat'], seat, 'seat resolved (not fallback 0)');
+  });
+
   print('SESSION TESTS: pass=$_pass fail=$_fail');
   if (_failures.isNotEmpty) {
     print('FAILURES:\n${_failures.join('\n---\n')}');

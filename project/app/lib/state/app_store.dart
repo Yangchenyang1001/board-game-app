@@ -53,6 +53,11 @@ class AppStore extends ChangeNotifier {
   Timer? _reconnect;
   int _reconnectTries = 0;
   int _lastAckMs = 0;
+  // 吐司去抖：相同文案 2.5s 内只提示一次，避免错误循环刷屏。
+  String? _lastToastMsg;
+  int _lastToastMs = 0;
+  // badToken 自动重加入的再入保护。
+  bool _badTokenRecovering = false;
 
   // ---- 提示 / 状态 ----
   String? lastError;
@@ -124,6 +129,10 @@ class AppStore extends ChangeNotifier {
   }
 
   void toast(String msg) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (msg == _lastToastMsg && now - _lastToastMs < 2500) return;
+    _lastToastMsg = msg;
+    _lastToastMs = now;
     lastError = msg;
     errorTick++;
     sfx.play(SfxKind.error);
@@ -270,9 +279,14 @@ class AppStore extends ChangeNotifier {
         t.cancel();
         return;
       }
+      // 已恢复健康连接：停止重连，避免对正常会话反复断线重连。
+      if (io.connected && inRoom) {
+        t.cancel();
+        return;
+      }
       try {
         await io.connect(_joinHost!, _joinPort);
-        final token = _prefs.getString('join_token_$_joinHost:$_joinPort');
+        final token = c.joinToken ?? _prefs.getString('join_token_$_joinHost:$_joinPort');
         if (token != null) {
           c.joinToken = token;
           c.rejoin();
@@ -294,10 +308,38 @@ class AppStore extends ChangeNotifier {
 
   // ---- 客户端回调接线 ----
   void _wireClient(ClientSession c, {required bool local}) {
-    c.onError = (code, msg) => toast(msg);
+    c.onError = (code, msg) {
+      if (local) {
+        toast(msg);
+        return;
+      }
+      // 旧凭证失效（房主重建了房间）：清掉失效 token 并重新加入一次（再入保护）。
+      if (code == ErrCode.badToken) {
+        if (c.joinToken != null && !_badTokenRecovering) {
+          _badTokenRecovering = true;
+          c.joinToken = null;
+          _clearJoinToken();
+          c.join(nick);
+          return;
+        }
+        // 重加入后仍失效 → 房间已不可用，停止并提示一次，避免刷屏循环。
+        _abortClient(msg);
+        return;
+      }
+      // 终止性加入错误：房间关闭/已满/已开局/版本不符 → 停止重连，清晰提示。
+      if (code == ErrCode.roomClosed ||
+          code == ErrCode.roomFull ||
+          code == ErrCode.gameStarted ||
+          code == ErrCode.version) {
+        _abortClient(msg);
+        return;
+      }
+      toast(msg);
+    };
     c.onLobby = () {
       if (!local && c.joinToken != null && _joinHost != null) {
         _prefs.setString('join_token_$_joinHost:$_joinPort', c.joinToken!);
+        _badTokenRecovering = false;
       }
       notifyListeners();
     };
@@ -322,6 +364,31 @@ class AppStore extends ChangeNotifier {
   }
 
   // ================= 离开 / 解散 =================
+  void _clearJoinToken() {
+    if (_joinHost != null) {
+      _prefs.remove('join_token_$_joinHost:$_joinPort');
+    }
+  }
+
+  /// 终止客户端会话：停止重连/心跳，清理失效凭证，回到可手动重试的状态（不循环刷屏）。
+  void _abortClient(String msg) {
+    _reconnect?.cancel();
+    _reconnect = null;
+    _heartbeat?.cancel();
+    _watchdog?.cancel();
+    _badTokenRecovering = false;
+    _clearJoinToken();
+    clientIO?.close();
+    clientIO = null;
+    client = null;
+    role = AppRole.none;
+    connecting = false;
+    pauseReason = null;
+    connectError = msg;
+    toast(msg);
+    notifyListeners();
+  }
+
   Future<void> leaveRoom({bool silent = false}) async {
     if (role == AppRole.client) {
       client?.leave();
@@ -345,6 +412,8 @@ class AppStore extends ChangeNotifier {
     pauseReason = null;
     gameOverResult = null;
     connecting = false;
+    _badTokenRecovering = false;
+    _clearJoinToken();
     if (!silent) notifyListeners();
   }
 
@@ -386,12 +455,13 @@ class AppStore extends ChangeNotifier {
     _heartbeat?.cancel();
     _watchdog?.cancel();
     _heartbeat = Timer.periodic(AppConfig.heartbeatInterval, (_) {
-      client?.heartbeat();
+      if (inRoom) client?.heartbeat();
     });
-    // 看门狗：超过 2 个心跳周期无 ack → 视为房主失联，触发重连
+    // 看门狗：超过 2 个心跳周期无 ack → 视为房主失联，触发重连。
+    // 仅在已加入房间时生效；未加入（join 失败）时不自动重连，避免错误循环刷屏。
     _watchdog = Timer.periodic(const Duration(seconds: 2), (_) {
       final c = client;
-      if (c == null || role != AppRole.client) return;
+      if (c == null || role != AppRole.client || !inRoom) return;
       final now = DateTime.now().millisecondsSinceEpoch;
       if (now - _lastAckMs >
           AppConfig.heartbeatTimeout.inMilliseconds * 2 + 1000) {
