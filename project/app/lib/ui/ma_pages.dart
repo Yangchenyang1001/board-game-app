@@ -7,6 +7,8 @@ import 'package:rules_core/rules_core.dart';
 import '../state/app_store.dart';
 import '../sfx/sfx.dart';
 import '../theme/cuphead_theme.dart';
+import 'athlete_icons.dart';
+import 'character_avatar.dart';
 import 'game_shell.dart';
 import 'widgets.dart';
 
@@ -60,7 +62,7 @@ class _MaDraft extends StatelessWidget {
     final store = StoreScope.of(context);
     final v = store.view ?? {};
     final d = _m(v['draft']);
-    final picker = (d['currentPicker'] as num?)?.toInt() ?? 0;
+    final picker = (d['current_picker'] as num?)?.toInt() ?? 0;
     final pool = _ls(d['pool']);
     final myTeam = _ls(_m(d['teams'])['${store.mySeat}']);
     final myTurn = picker == store.mySeat;
@@ -79,59 +81,63 @@ class _MaDraft extends StatelessWidget {
         const SizedBox(height: 12),
         const SectionTitle('我的队伍', icon: Icons.groups),
         const SizedBox(height: 6),
-        Wrap(spacing: 6, runSpacing: 6, children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
           for (var i = 0; i < 4; i++)
-            StatusPill(i < myTeam.length ? _athName(store, myTeam[i]) : '空位',
-                color: i < myTeam.length ? Cup.teal : Cup.cream),
+            if (i < myTeam.length)
+              _MiniAthlete(store: store, id: myTeam[i])
+            else
+              const _EmptySlot(),
         ]),
         const SizedBox(height: 12),
         const SectionTitle('明牌池', icon: Icons.style),
         const SizedBox(height: 6),
-        for (final id in pool)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: _AthleteTile(
-              store: store,
-              id: id,
-              enabled: myTurn,
-              onTap: myTurn
-                  ? () => store.act('draft_pick', {'athlete_id': id})
-                  : null,
-            ),
+        AthleteIconGrid(
+          store: store,
+          ids: pool,
+          actionable: myTurn,
+          onTap: (id) => openAthleteSheet(
+            context,
+            store,
+            id,
+            actionLabel: myTurn ? '选取这名运动员' : null,
+            onAction: myTurn ? () => store.act('draft_pick', {'athlete_id': id}) : null,
           ),
+        ),
       ]),
     );
   }
 }
 
-class _AthleteTile extends StatelessWidget {
-  const _AthleteTile({required this.store, required this.id, this.enabled = false, this.onTap, this.selected = false});
+/// 队伍中的小头像（点击查看技能）。
+class _MiniAthlete extends StatelessWidget {
   final AppStore store;
   final String id;
-  final bool enabled, selected;
-  final VoidCallback? onTap;
+  const _MiniAthlete({required this.store, required this.id});
   @override
-  Widget build(BuildContext context) {
-    final a = _ath(store, id);
-    return InkWell(
-      onTap: onTap,
-      child: InkPanel(
-        color: selected ? Cup.teal.withValues(alpha: 0.3) : Cup.cream,
-        padding: const EdgeInsets.all(10),
-        child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(a?.nameZh ?? id, style: CupText.head),
-              Text(a?.abilityTextZh ?? '', style: CupText.tiny, maxLines: 2, overflow: TextOverflow.ellipsis),
-            ]),
-          ),
-          if (a != null)
-            StatusPill(a.isOptional ? '可选' : '强制', color: Cup.mustard),
-          if (enabled) const Icon(Icons.touch_app, color: Cup.cherry),
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => openAthleteSheet(context, store, id),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          CharacterAvatar(id: id, size: 48),
+          const SizedBox(height: 2),
+          SizedBox(width: 60, child: Text(_athName(store, id), textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: CupText.tiny)),
         ]),
-      ),
-    );
-  }
+      );
+}
+
+class _EmptySlot extends StatelessWidget {
+  const _EmptySlot();
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(color: Cup.paperDark, shape: BoxShape.circle, border: Border.all(color: Cup.ink.withValues(alpha: 0.4), width: 2)),
+          child: Icon(Icons.add, color: Cup.ink.withValues(alpha: 0.4), size: 20),
+        ),
+        const SizedBox(height: 2),
+        const SizedBox(width: 60, child: Text('空位', textAlign: TextAlign.center, style: CupText.tiny)),
+      ]);
 }
 
 // ================= P5 派员 =================
@@ -168,26 +174,30 @@ class _MaSelectState extends State<_MaSelect> {
         const SizedBox(height: 12),
         const SectionTitle('我的剩余队伍', icon: Icons.groups),
         const SizedBox(height: 6),
-        for (final id in remaining)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: _AthleteTile(
-              store: store,
-              id: id,
-              enabled: true,
-              selected: _picked.contains(id),
-              onTap: () => setState(() {
-                if (_picked.contains(id)) {
-                  _picked.remove(id);
-                } else if (_picked.length < need) {
-                  _picked.add(id);
-                } else {
-                  _picked.remove(_picked.first);
-                  _picked.add(id);
-                }
-              }),
-            ),
+        AthleteIconGrid(
+          store: store,
+          ids: remaining,
+          selected: _picked,
+          actionable: true,
+          onTap: (id) => openAthleteSheet(
+            context,
+            store,
+            id,
+            selected: _picked.contains(id),
+            actionLabel: _picked.contains(id) ? '取消派出' : '加入派出',
+            actionColor: _picked.contains(id) ? Cup.cream : Cup.cherry,
+            onAction: () => setState(() {
+              if (_picked.contains(id)) {
+                _picked.remove(id);
+              } else if (_picked.length < need) {
+                _picked.add(id);
+              } else {
+                _picked.remove(_picked.first);
+                _picked.add(id);
+              }
+            }),
           ),
+        ),
         const SizedBox(height: 12),
         CartoonButton(
           label: '确认派出（${_picked.length}/$need）',
@@ -364,15 +374,15 @@ class _MaPendingPrompt extends StatelessWidget {
     Widget choice;
     switch (kind) {
       case 'egg_pick':
-        choice = _pickAthlete(store, _ls(data['drawn']), (id) => store.act(kind, {'athlete_id': id}));
+        choice = _pickAthlete(context, store, _ls(data['drawn']), (id) => store.act(kind, {'athlete_id': id}));
       case 'twin_pick':
-        choice = _pickAthlete(store, _ls(data['options']), (id) => store.act(kind, {'athlete_id': id}));
+        choice = _pickAthlete(context, store, _ls(data['options']), (id) => store.act(kind, {'athlete_id': id}));
       case 'mastermind_predict':
       case 'copycat_pick':
       case 'hypnotist':
-        choice = _pickAthlete(store, _ls(data['options']), (id) => store.act(kind, {'target': id}));
+        choice = _pickAthlete(context, store, _ls(data['options']), (id) => store.act(kind, {'target': id}));
       case 'duel':
-        choice = _pickAthlete(store, _ls(data['targets']), (id) => store.act(kind, {'target': id}));
+        choice = _pickAthlete(context, store, _ls(data['targets']), (id) => store.act(kind, {'target': id}));
       case 'third_wheel':
         choice = Wrap(spacing: 6, runSpacing: 6, children: [
           for (final pos in _l(data['options']))
@@ -421,20 +431,13 @@ class _MaPendingPrompt extends StatelessWidget {
     );
   }
 
-  Widget _pickAthlete(AppStore store, List<String> opts, void Function(String) onPick) =>
-      Column(children: [
-        for (final id in opts)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: CartoonButton(
-              label: _athName(store, id),
-              small: true,
-              color: Cup.teal,
-              expand: true,
-              onPressed: () => onPick(id),
-            ),
-          ),
-      ]);
+  Widget _pickAthlete(BuildContext context, AppStore store, List<String> opts, void Function(String) onPick) =>
+      AthleteIconGrid(
+        store: store,
+        ids: opts,
+        actionable: true,
+        onTap: (id) => openAthleteSheet(context, store, id, actionLabel: '选择这名', onAction: () => onPick(id)),
+      );
 }
 
 class _TrackView extends StatelessWidget {
@@ -445,55 +448,288 @@ class _TrackView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final track = store.assets?.ma.tracks[raceIdx];
-    final len = track?.length ?? 20;
+    final len = track?.length ?? 30;
+    final squares = track?.squares;
     final positions = _m(race['positions']);
-    final finished = _ls(race['finished_order']);
+    final finished = _ls(race['finished_order']).toSet();
     final tripped = _ls(race['tripped']).toSet();
     final eliminated = _ls(race['eliminated']).toSet();
     final current = store.view?['current_athlete'];
     final lanes = positions.entries.toList()
-      ..sort((a, b) => (b.value as num).compareTo(a.value as num));
+      ..sort((a, b) {
+        final ca = a.key == current ? 0 : 1, cb = b.key == current ? 0 : 1;
+        if (ca != cb) return ca.compareTo(cb);
+        return (b.value as num).compareTo(a.value as num);
+      });
+    final face = track?.face ?? 'mild';
+    final wild = face == 'wild';
     return InkPanel(
       color: Cup.cream,
-      child: Column(children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.route, size: 18, color: Cup.ink),
+          const SizedBox(width: 6),
+          Text('赛道 · ${wild ? '狂野荒野' : '温和英里'}',
+              style: CupText.label),
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: inkPill(color: Cup.teal, radius: 12),
+            child: Text('$len 格', style: CupText.tiny.copyWith(color: Cup.cream)),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        // 图例
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          const _Legend(color: Cup.mustard, label: '起点'),
+          const _Legend(color: Cup.ink, label: '🏁 终点', checker: true),
+          if (wild) ...[
+            const _Legend(color: Cup.teal, label: '➜ 箭头'),
+            const _Legend(color: Cup.cherry, label: '🪨 绊倒'),
+            const _Legend(color: Cup.gold, label: '⭐ 星+1铜'),
+          ],
+        ]),
+        const SizedBox(height: 8),
         for (final e in lanes)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(children: [
-              SizedBox(
-                width: 92,
-                child: Text(
-                  _athName(store, e.key),
-                  style: CupText.tiny.copyWith(
-                    fontWeight: e.key == current ? FontWeight.w900 : FontWeight.w600,
-                    color: eliminated.contains(e.key)
-                        ? Cup.cherry
-                        : tripped.contains(e.key)
-                            ? Cup.mustard
-                            : Cup.ink,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: ((e.value as num).toInt() / len).clamp(0.0, 1.0),
-                    minHeight: 14,
-                    backgroundColor: Cup.paperDark,
-                    color: finished.contains(e.key) ? Cup.gold : Cup.teal,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 40,
-                child: Text('${e.value}', style: CupText.tiny, textAlign: TextAlign.right),
-              ),
-            ]),
+          _BoardLane(
+            store: store,
+            athleteId: e.key,
+            pos: (e.value as num).toInt(),
+            len: len,
+            squares: squares,
+            isCurrent: e.key == current,
+            isFinished: finished.contains(e.key),
+            isTripped: tripped.contains(e.key),
+            isEliminated: eliminated.contains(e.key),
           ),
         if (lanes.isEmpty) const EmptyHint('等待揭示派员', icon: Icons.flag),
       ]),
+    );
+  }
+}
+
+/// 图例小标。
+class _Legend extends StatelessWidget {
+  const _Legend({required this.color, required this.label, this.checker = false});
+  final Color color;
+  final String label;
+  final bool checker;
+  @override
+  Widget build(BuildContext context) {
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(
+          color: checker ? Cup.white : color,
+          border: Border.all(color: Cup.ink, width: 1),
+          borderRadius: BorderRadius.circular(2),
+        ),
+        child: checker
+            ? const Center(child: Text('🏁', style: TextStyle(fontSize: 7)))
+            : null,
+      ),
+      const SizedBox(width: 3),
+      Text(label, style: CupText.tiny.copyWith(fontSize: 10)),
+    ]);
+  }
+}
+
+/// 一条泳道：离散格式棋盘 + 角色棋子落在当前格。
+class _BoardLane extends StatelessWidget {
+  const _BoardLane({
+    required this.store,
+    required this.athleteId,
+    required this.pos,
+    required this.len,
+    required this.squares,
+    required this.isCurrent,
+    required this.isFinished,
+    required this.isTripped,
+    required this.isEliminated,
+  });
+  final AppStore store;
+  final String athleteId;
+  final int pos, len;
+  final List<SquareDef>? squares;
+  final bool isCurrent, isFinished, isTripped, isEliminated;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = _athName(store, athleteId);
+    final nameColor = isEliminated
+        ? Cup.cherry
+        : isTripped
+            ? Cup.mustard
+            : Cup.ink;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(6, 4, 6, 2),
+        decoration: isCurrent
+            ? inkPanel(color: Cup.mustard.withValues(alpha: 0.16), radius: 10, border: 2, shadow: false)
+            : null,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            CharacterAvatar(id: athleteId, size: 20, dim: isEliminated),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                name,
+                style: CupText.tiny.copyWith(
+                  fontWeight: isCurrent ? FontWeight.w900 : FontWeight.w700,
+                  color: nameColor,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (isCurrent)
+              const Padding(
+                padding: EdgeInsets.only(right: 4),
+                child: Text('▶', style: TextStyle(fontSize: 10, color: Cup.cherry)),
+              ),
+            if (isFinished)
+              const Text('🏁', style: TextStyle(fontSize: 11))
+            else if (isTripped)
+              const Text('🪨', style: TextStyle(fontSize: 11))
+            else if (isEliminated)
+              const Text('💫', style: TextStyle(fontSize: 11)),
+            const SizedBox(width: 5),
+            Text('${pos.clamp(0, len)}/$len',
+                style: CupText.tiny.copyWith(fontWeight: FontWeight.w900)),
+          ]),
+          const SizedBox(height: 2),
+          LayoutBuilder(builder: (ctx, cons) {
+            final w = cons.maxWidth;
+            final n = len + 1;
+            final cellW = w / n;
+            const trackH = 16.0;
+            const rowH = 30.0;
+            const tokenSize = 24.0;
+            final p = pos.clamp(0, len);
+            final tokenLeft =
+                (p * cellW + cellW / 2 - tokenSize / 2).clamp(0.0, w - tokenSize);
+            return SizedBox(
+              height: rowH + 11,
+              child: Stack(clipBehavior: Clip.none, children: [
+                // 格仔轨道
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: (rowH - trackH) / 2 + 3,
+                  height: trackH,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Cup.ink, width: 1.2),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: Row(children: [
+                      for (var k = 0; k < n; k++)
+                        Expanded(
+                          child: _BoardCell(
+                            type: squares != null && k < squares!.length
+                                ? squares![k].type.name
+                                : (k == len ? 'finish' : 'normal'),
+                            index: k,
+                            len: len,
+                          ),
+                        ),
+                    ]),
+                  ),
+                ),
+                // 里程刻度
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 9,
+                  child: Stack(children: [
+                    for (final k in [0, 5, 10, 15, 20, 25, 30])
+                      if (k <= len)
+                        Positioned(
+                          left: (k * cellW + cellW / 2 - 8).clamp(0.0, w - 16),
+                          width: 16,
+                          child: Text('$k',
+                              textAlign: TextAlign.center,
+                              style: CupText.tiny.copyWith(fontSize: 7.5)),
+                        ),
+                  ]),
+                ),
+                // 角色棋子
+                Positioned(
+                  left: tokenLeft,
+                  top: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(1.5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Cup.cream,
+                      border: Border.all(
+                        color: isFinished
+                            ? Cup.gold
+                            : isCurrent
+                                ? Cup.cherry
+                                : Cup.ink,
+                        width: isFinished || isCurrent ? 2.2 : 1.4,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(color: Cup.ink, offset: Offset(1.5, 2), blurRadius: 0),
+                      ],
+                    ),
+                    child: CharacterAvatar(id: athleteId, size: tokenSize - 5, dim: isEliminated),
+                  ),
+                ),
+              ]),
+            );
+          }),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 单个棋盘格。
+class _BoardCell extends StatelessWidget {
+  const _BoardCell({required this.type, required this.index, required this.len});
+  final String type;
+  final int index, len;
+  @override
+  Widget build(BuildContext context) {
+    Color bg;
+    Widget? mark;
+    switch (type) {
+      case 'finish':
+        bg = Cup.white;
+        mark = const Text('🏁', style: TextStyle(fontSize: 8));
+        break;
+      case 'arrow':
+        bg = Cup.teal;
+        mark = const Icon(Icons.arrow_forward, size: 8, color: Cup.cream);
+        break;
+      case 'trip':
+        bg = Cup.cherry;
+        mark = const Text('🪨', style: TextStyle(fontSize: 7));
+        break;
+      case 'star':
+        bg = Cup.gold;
+        mark = const Text('⭐', style: TextStyle(fontSize: 7));
+        break;
+      default:
+        if (index == 0) {
+          bg = Cup.mustard;
+          mark = const Text('起', style: TextStyle(fontSize: 7, fontWeight: FontWeight.w900, color: Cup.ink));
+        } else {
+          bg = index.isEven ? Cup.cream : Cup.paperDark;
+        }
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: bg,
+        border: index == len
+            ? null
+            : const Border(right: BorderSide(color: Cup.ink, width: 0.5)),
+      ),
+      child: mark == null ? null : Center(child: mark),
     );
   }
 }
@@ -561,6 +797,8 @@ class _MaRaceResult extends StatelessWidget {
               child: Row(children: [
                 Medal(rank: i + 1),
                 const SizedBox(width: 10),
+                CharacterAvatar(id: order[i], size: 40),
+                const SizedBox(width: 8),
                 Expanded(child: Text(_athName(store, order[i]), style: CupText.head)),
                 Text(i == 0 ? '+金筹码' : i == 1 ? '+银筹码' : '+铜筹码', style: CupText.tiny),
               ]),
