@@ -80,7 +80,9 @@ flutter test                       # widget 测试
 flutter analyze                    # 静态检查（应无问题）
 ```
 
-## 开发脚本（`.sdk/`）
+## 开发脚本（`.sdk/`，本地工具·不入库）
+
+> `.sdk/` 为**本机开发/工具链脚本，不随仓库分发**（已 gitignore）。仓库只含项目源码与设计文档。下表仅供本机参考；新机器需自行安装 Flutter/Android SDK 并调整 `env.ps1` 路径。
 
 | 脚本 | 作用 |
 |---|---|

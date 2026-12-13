@@ -25,8 +25,6 @@ flutter_*.log
 # Node
 node_modules/
 
-# Local SDK caches & toolchain state (build scripts under .sdk are kept)
-.sdk/home/
-.sdk/pub-cache/
-.sdk/tmp/
-.sdk/flutter/
+# Local SDK / toolchain / dev scripts (machine-local, NOT distributed).
+# Repo carries only project source + design docs; .sdk bootstrap/run scripts stay local.
+.sdk/
