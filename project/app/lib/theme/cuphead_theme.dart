@@ -47,9 +47,15 @@ class Cup {
 }
 
 /// 粗墨线 + 硬投影面板装饰。
+/// 面板填充统一保证「浅底」：把传入色（常为低透明度点缀色）叠到奶油纸上，
+/// 若仍偏深则再提亮，确保深色墨线文字可读（修复深底深字看不清）。
 BoxDecoration inkPanel({Color color = Cup.cream, double radius = 18, double border = 3, bool shadow = true}) {
+  var fill = Color.alphaBlend(color, Cup.cream);
+  if (fill.computeLuminance() < 0.62) {
+    fill = Color.alphaBlend(fill.withValues(alpha: 0.22), Cup.cream);
+  }
   return BoxDecoration(
-    color: color,
+    color: fill,
     borderRadius: BorderRadius.circular(radius),
     border: Border.all(color: Cup.ink, width: border),
     boxShadow: shadow
@@ -57,6 +63,9 @@ BoxDecoration inkPanel({Color color = Cup.cream, double radius = 18, double bord
         : null,
   );
 }
+
+/// 依据底色亮度选可读前景色：浅底用墨黑，深底用奶油白。
+Color readableOn(Color bg) => bg.computeLuminance() > 0.55 ? Cup.ink : Cup.cream;
 
 /// 圆胖墨线按钮装饰。
 BoxDecoration inkPill({Color color = Cup.mustard, double radius = 30}) => BoxDecoration(

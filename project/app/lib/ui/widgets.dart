@@ -33,7 +33,7 @@ class _CartoonButtonState extends State<CartoonButton> {
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
     final bg = enabled ? widget.color : Cup.paperDark;
-    final fg = enabled ? Cup.ink : Cup.inkSoft.withValues(alpha: 0.5);
+    final fg = enabled ? readableOn(bg) : Cup.inkSoft.withValues(alpha: 0.5);
     Widget content = Row(
       mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -238,7 +238,7 @@ class StatusPill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20), border: Border.all(color: Cup.ink, width: 2)),
-        child: Text(text, style: CupText.tiny.copyWith(color: Cup.cream)),
+        child: Text(text, style: CupText.tiny.copyWith(color: readableOn(color))),
       );
 }
 

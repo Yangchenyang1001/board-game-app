@@ -14,7 +14,7 @@ Map<String, Object?> _m(Object? v) =>
     v is Map ? v.cast<String, Object?>() : <String, Object?>{};
 List<Object?> _l(Object? v) => v is List ? v : const [];
 List<String> _ls(Object? v) => _l(v).map((e) => '$e').toList();
-int _i(Object? v) => (v as num?)?.toInt() ?? 0;
+int _i(Object? v) => v is bool ? (v ? 1 : 0) : (v as num?)?.toInt() ?? 0;
 
 class SdGamePage extends StatefulWidget {
   const SdGamePage({super.key});
@@ -132,7 +132,7 @@ class _TurnBanner extends StatelessWidget {
         Expanded(
           child: Text(myTurn ? '你的回合 · $stepZh' : '对手回合', style: CupText.head),
         ),
-        if (_i(v['extra_turn']) == 1) const StatusPill('额外回合', color: Cup.gold),
+        if (v['extra_turn'] == true) const StatusPill('额外回合', color: Cup.gold),
       ]),
     );
   }
