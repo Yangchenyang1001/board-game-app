@@ -28,3 +28,7 @@ node_modules/
 # Local SDK / toolchain / dev scripts (machine-local, NOT distributed).
 # Repo carries only project source + design docs; .sdk bootstrap/run scripts stay local.
 .sdk/
+
+# Local one-click launchers (call the machine-local .sdk scripts above).
+/启动单机调试.bat
+/启动双机联调.bat
