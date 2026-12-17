@@ -414,21 +414,24 @@ class MaEngine {
     r.alchemistAccepted = false;
     r.rocketAccepted = false;
     s.currentAthlete = a;
-    if (r.tripped.remove(a)) {
+    final wasTripped = r.tripped.remove(a);
+    if (wasTripped) {
       r.skipMain = true;
-      _emit(ev, 'log', {'text': '$a 从绊倒恢复，跳过主移动'});
+      _emit(ev, 'log', {'text': '$a 从绊倒恢复，整回合跳过'});
     }
-    if (resolverOf(s, a) == 'hare') {
-      final lead = leaders(s);
-      if (lead.length == 1 && lead[0] == a) r.skipMain = true;
+    if (!wasTripped) {
+      if (resolverOf(s, a) == 'hare') {
+        final lead = leaders(s);
+        if (lead.length == 1 && lead[0] == a) r.skipMain = true;
+      }
+      if (resolverOf(s, a) == 'mastermind' && !r.mastermindDone) {
+        s.pending.add(MaPending('mastermind_predict', s.seatOf(a),
+            athlete: a, data: {'options': activeRacers(s)}));
+      }
+      _preMoveAutos(s, ev, a);
+      if (s.phase != 'race') return;
+      _seedPreMoveAsks(s, ev, a);
     }
-    if (resolverOf(s, a) == 'mastermind' && !r.mastermindDone) {
-      s.pending.add(MaPending('mastermind_predict', s.seatOf(a),
-          athlete: a, data: {'options': activeRacers(s)}));
-    }
-    _preMoveAutos(s, ev, a);
-    if (s.phase != 'race') return;
-    _seedPreMoveAsks(s, ev, a);
     s.flow = 'pre_move';
     if (s.pending.isEmpty) _afterPreMove(s, ev);
   }
@@ -761,6 +764,10 @@ class MaEngine {
         r.starsTaken[a] = (r.starsTaken[a] ?? 0) + 1;
         s.scores.addBronze(s.seatOf(a), 1);
         _emit(ev, 'star', {'athlete': a, 'seat': s.seatOf(a)});
+      case SquareType.mud:
+        if (p == 0) return;
+        moveRacer(s, ev, a, sq.param ?? -1);
+        return;
       default:
         break;
     }

@@ -64,12 +64,12 @@ class AthleteDef {
       (params[key] as bool?) ?? fallback;
 }
 
-enum SquareType { normal, arrow, trip, star, finish }
+enum SquareType { normal, arrow, trip, star, mud, finish }
 
 class SquareDef {
   final int index;
   final SquareType type;
-  final int? param; // arrow=位移格数（可负）
+  final int? param; // arrow=位移格数（可负）；mud=后退格数（默认 -1）
   const SquareDef(this.index, this.type, [this.param]);
   static SquareDef fromJson(Map<String, Object?> j) => SquareDef(
       j['index'] as int, SquareType.values.byName(j['type'] as String),
@@ -356,6 +356,9 @@ List<DataIssue> validateTracks(Map<String, Object?> raw) {
       }
       if (type == 'arrow' && s['param'] is! num) {
         issues.add(DataIssue(file, '[$i].squares[$k].param', 'arrow 必须带位移数'));
+      }
+      if (type == 'mud' && s['param'] != null && s['param'] is! num) {
+        issues.add(DataIssue(file, '[$i].squares[$k].param', 'mud 的 param 必须为数字'));
       }
     }
   }

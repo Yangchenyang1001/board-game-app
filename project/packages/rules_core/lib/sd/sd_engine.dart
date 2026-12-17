@@ -661,6 +661,11 @@ class SdEngine {
         }
         s.royalAvailable.remove(id);
         s.me.royals.add(id);
+        // 标记本阈值已结算，避免 _maybeRoyal 在本次待决收尾时重复触发同一阈值。
+        final threshold = (pending.data['threshold'] as num?)?.toInt();
+        if (threshold != null && s.prevCrowns < threshold) {
+          s.prevCrowns = threshold;
+        }
         s.pending = null;
         ev.add(GameEvent(Ev.royal, {'seat': seat, 'royal_id': id}));
         _resolveAbilityEnum(s, defs.royal(id).ability, ev);

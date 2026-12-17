@@ -249,6 +249,40 @@ void main() {
     ok(!s.royalAvailable.contains('r1'), 'removed from available');
   });
 
+  t('royal: 3 crowns picks only one of two royals', () {
+    final e = SdEngine(mkDefs(
+      [card('c1', crowns: 3)],
+      royals: [
+        RoyalDef(id: 'r1', prestige: 2, ability: SdAbility.extraTurn, abilityTextEn: '', abilityTextZh: '', verified: true),
+        RoyalDef(id: 'r2', prestige: 2, ability: SdAbility.stealToken, abilityTextEn: '', abilityTextZh: '', verified: true),
+      ],
+    ));
+    var s = sd(rows: [['c1'], [], []], prevCrowns: 0, royalAvailable: ['r1', 'r2']);
+    s = act(e, s, 'buy', {'card_id': 'c1', 'from': 'row', 'payment': {}});
+    ok(s.pending != null && s.pending!.type == 'royal_pick', 'royal pending');
+    s = act(e, s, 'royal_pick', {'royal_id': 'r1'});
+    eq(me0(s).royals.length, 1, 'only one royal at threshold 3');
+    ok(s.pending == null, 'no duplicate royal pick for same threshold');
+  });
+
+  t('royal: crossing 3 and 6 in one turn picks twice', () {
+    final e = SdEngine(mkDefs(
+      [card('c6', crowns: 6, ability: SdAbility.none)],
+      royals: [
+        RoyalDef(id: 'r1', prestige: 2, ability: SdAbility.none, abilityTextEn: '', abilityTextZh: '', verified: true),
+        RoyalDef(id: 'r2', prestige: 2, ability: SdAbility.none, abilityTextEn: '', abilityTextZh: '', verified: true),
+      ],
+    ));
+    var s = sd(rows: [['c6'], [], []], prevCrowns: 0, royalAvailable: ['r1', 'r2']);
+    s = act(e, s, 'buy', {'card_id': 'c6', 'from': 'row', 'payment': {}});
+    ok(s.pending != null && s.pending!.data['threshold'] == 3, 'first picks threshold 3');
+    s = act(e, s, 'royal_pick', {'royal_id': 'r1'});
+    ok(s.pending != null && s.pending!.type == 'royal_pick' && s.pending!.data['threshold'] == 6, 'second picks threshold 6');
+    s = act(e, s, 'royal_pick', {'royal_id': 'r2'});
+    eq(me0(s).royals.length, 2, 'two royals across two thresholds');
+    ok(s.pending == null, 'no third royal');
+  });
+
   t('discard: >10 → exactly 10', () {
     final e = SdEngine(mkDefs([card('c1')]));
     final b = List<TokenColor?>.filled(25, null);

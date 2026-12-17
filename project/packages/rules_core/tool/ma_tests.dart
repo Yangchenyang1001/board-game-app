@@ -327,6 +327,13 @@ void main() {
     eq(pos(s, 'flip_flop'), 9, 'ff to 9');
     eq(pos(s, 'coach'), 2, 'coach to 2');
   });
+  t('flip_flop: can roll normally instead of swapping (optional CAN)', () {
+    final e = MaEngine(defs(length: 40));
+    final s = mkRace(e, teams: [['flip_flop'], ['coach']], positions: {'flip_flop': 2, 'coach': 9}, seed: seedDie(1), turnAthlete: 'flip_flop');
+    final r = roll(e, s);
+    eq(pos(r, 'flip_flop'), 3, 'flip_flop rolled 1');
+    eq(pos(r, 'coach'), 9, 'coach did not swap');
+  });
 
   // ===== 13 genius =====
   t('genius: correct prediction → extra turn', () {
@@ -439,6 +446,12 @@ void main() {
     var s = mkRace(e, teams: [['legs'], ['coach']], positions: {'legs': 0, 'coach': 25}, turnAthlete: 'legs');
     s = e.applyAction(s, seat: 0, type: 'legs').state;
     eq(pos(s, 'legs'), sp, 'legs spaces');
+  });
+  t('legs: can roll normally instead of fixed 5 (optional CAN)', () {
+    final e = MaEngine(defs(length: 40));
+    final s = mkRace(e, teams: [['legs'], ['coach']], positions: {'legs': 0, 'coach': 25}, seed: seedDie(1), turnAthlete: 'legs');
+    final r = roll(e, s);
+    eq(pos(r, 'legs'), 1, 'legs rolled 1 not fixed 5');
   });
 
   // ===== 23 lovable_loser =====
@@ -655,6 +668,95 @@ void main() {
     eq(s.currentAthlete, 'coach', 'first racer');
   });
 
+  t('mud: landing moves back once and clamps to 0', () {
+    final e = MaEngine(defs(length: 40, special: {
+      10: const SquareDef(10, SquareType.mud, -1),
+    }));
+    final s = mkRace(e, teams: [['legs'], ['coach']], positions: {'legs': 8, 'coach': 20}, seed: seedDie(2), turnAthlete: 'legs');
+    final res = rollE(e, s);
+    eq(pos(res.state, 'legs'), 9, 'mud -1');
+    final moves = res.events
+        .where((ev) => ev.kind == Ev.move && ev.data['athlete'] == 'legs')
+        .map((ev) => '${ev.data['from']}->${ev.data['to']}')
+        .toList();
+    eq(moves.length, 2, 'forward then mud back exactly once: $moves');
+    eq(moves.last, '10->9', 'mud back move');
+    final e2 = MaEngine(defs(length: 40, special: {
+      1: const SquareDef(1, SquareType.mud, -1),
+    }));
+    final s2 = roll(e2, mkRace(e2, teams: [['legs'], ['coach']], positions: {'legs': 0, 'coach': 20}, seed: seedDie(1), turnAthlete: 'legs'));
+    eq(pos(s2, 'legs'), 0, 'mud clamps at 0');
+  });
+
+  t('tripped: whole turn skipped without pre-move pending, turn advances', () {
+    final e = MaEngine(defs(length: 40));
+    var s = mkRace(e, teams: [['hypnotist', 'legs'], ['coach', 'gunk']], positions: {'hypnotist': 0, 'legs': 0, 'coach': 0, 'gunk': 0}, tripped: ['hypnotist', 'legs'], turnAthlete: 'hypnotist', flow: '');
+    s.race.turnStep = 'order_select';
+    s = e.applyAction(s, seat: 0, type: 'set_order', payload: {'order': ['hypnotist', 'legs']}).state;
+    eq(s.turnSeat, 1, 'both tripped → advance to other seat');
+    eq(s.race.turnStep, 'order_select', 'other seat must choose order');
+    ok(s.pending.isEmpty, 'tripped racers produce no pre-move pending');
+    ok(!s.race.tripped.contains('hypnotist') && !s.race.tripped.contains('legs'), 'trips cleared');
+    final s2 = mkRace(e, teams: [['hypnotist', 'legs'], ['coach', 'gunk']], positions: {'hypnotist': 0, 'legs': 0, 'coach': 0, 'gunk': 0}, tripped: ['hypnotist'], turnAthlete: 'hypnotist', flow: '');
+    final s3 = e.applyAction(s2, seat: 0, type: 'set_order', payload: {'order': ['hypnotist', 'legs']}).state;
+    eq(s3.currentAthlete, 'legs', 'second racer starts after tripped first');
+    eq(s3.flow, 'roll_wait', 'second racer waits to roll');
+    ok(s3.pending.isEmpty, 'tripped hypnotist adds no pending');
+  });
+
+  t('backward abilities fire once per trigger (centaur / party_animal)', () {
+    final e = MaEngine(defs(length: 40));
+    final s = mkRace(e, teams: [['centaur'], ['coach']], positions: {'centaur': 0, 'coach': 2}, seed: seedDie(5), turnAthlete: 'centaur');
+    final res = rollE(e, s);
+    final pushed = res.events
+        .where((ev) => ev.kind == Ev.move && ev.data['athlete'] == 'coach' && (ev.data['from'] as int) > (ev.data['to'] as int))
+        .length;
+    eq(pushed, 1, 'centaur pushes passed racer back exactly once');
+    final e2 = MaEngine(defs(length: 40));
+    var s2 = mkRace(e2, teams: [['party_animal', 'coach'], ['legs', 'gunk']], positions: {'party_animal': 5, 'coach': 0, 'legs': 10, 'gunk': 20}, turnAthlete: 'party_animal', flow: '');
+    s2.race.turnStep = 'order_select';
+    final res2 = e2.applyAction(s2, seat: 0, type: 'set_order', payload: {'order': ['party_animal', 'coach']});
+    final s3 = res2.state;
+    eq(pos(s3, 'coach'), 1, 'party_animal pulls coach 1');
+    eq(pos(s3, 'legs'), 9, 'party_animal pulls legs 1');
+    eq(pos(s3, 'gunk'), 19, 'party_animal pulls gunk 1');
+    final back = res2.events
+        .where((ev) => ev.kind == Ev.move && ev.data['athlete'] == 'legs' && (ev.data['from'] as int) > (ev.data['to'] as int))
+        .length;
+    eq(back, 1, 'party_animal pull once');
+  });
+
+  t('two_player: setup gives each seat 2 racers per race', () {
+    final e = MaEngine(defs());
+    var s = e.setup(seed: 11, seatCount: 2);
+    eq(s.variant, 'two_player', 'two_player variant');
+    var g = 0;
+    while (s.phase == 'draft' && g++ < 200) {
+      s = e.applyAction(s, seat: s.draft.currentPicker, type: 'draft_pick', payload: {'athlete_id': s.draft.pool.first}).state;
+    }
+    eq(s.phase, 'select', 'draft complete');
+    eq(s.draft.teams[0]!.length, 8, 'seat0 team size');
+    eq(s.draft.teams[1]!.length, 8, 'seat1 team size');
+    for (var seat = 0; seat < 2; seat++) {
+      final ids = s.draft.teams[seat]!.take(2).toList();
+      s = e.applyAction(s, seat: seat, type: 'select', payload: {'athlete_ids': ids}).state;
+    }
+    ok(s.phase == 'pre_race' || s.phase == 'race', 'race/pre_race started');
+    eq(s.entries.where((x) => x.raceIndex == 0 && x.seat == 0).length, 2, 'seat0 2 racers');
+    eq(s.entries.where((x) => x.raceIndex == 0 && x.seat == 1).length, 2, 'seat1 2 racers');
+    eq(s.races[0]!.positions.length, 4, '4 racers on board');
+  });
+
+  t('two_player: order_select only active racers (eliminated excluded)', () {
+    final e = MaEngine(defs(length: 20));
+    var s = mkRace(e, teams: [['legs', 'coach'], ['gunk', 'hare']], positions: {'legs': 0, 'coach': 0, 'gunk': 0, 'hare': 0}, turnAthlete: 'legs', flow: '', eliminated: ['coach']);
+    s.race.turnStep = 'order_select';
+    throwsIllegal(() => e.applyAction(s, seat: 0, type: 'set_order', payload: {'order': ['legs', 'coach']}), 'E_ORDER');
+    s = e.applyAction(s, seat: 0, type: 'set_order', payload: {'order': ['legs']}).state;
+    eq(s.race.turnStep, 'racer_1', 'order set with active only');
+    eq(s.currentAthlete, 'legs', 'active racer starts');
+  });
+
   t('loop protection: chainLimit ends race', () {
     final e = MaEngine(defs(length: 40), chainLimit: 3);
     var s = mkRace(e, teams: [['legs'], ['scoocher'], ['banana']], positions: {'legs': 0, 'scoocher': 20, 'banana': 3}, seed: seedDie(5), turnAthlete: 'legs');
@@ -694,6 +796,71 @@ void main() {
     final e = MaEngine(defs());
     throwsIllegal(() => e.setup(seed: 1, seatCount: 1), 'E_SEATS');
     throwsIllegal(() => e.setup(seed: 1, seatCount: 7), 'E_SEATS');
+  });
+
+  t('standard 3–6 players: setup/draft/select one racer per seat, no order_select', () {
+    for (final n in [3, 4, 5, 6]) {
+      final e = MaEngine(defs(length: 10));
+      var s = e.setup(seed: 200 + n, seatCount: n);
+      eq(s.variant, 'standard', '$n variant');
+      eq(s.draft.pool.length, 2 * n, '$n round1 pool');
+      eq(s.draft.pickOrder.where((x) => x == 0).length, 2, '$n round1 snake');
+      final r1First = s.draft.firstPickSeat;
+      int? r2First;
+      var picks = 0;
+      while (s.phase == 'draft' && picks < 40) {
+        if (s.draft.round == 2 && r2First == null) {
+          r2First = s.draft.firstPickSeat;
+          eq(s.draft.pool.length, 2 * n, '$n round2 pool');
+          eq(s.draft.pickOrder.where((x) => x == 0).length, 2, '$n round2 snake');
+        }
+        s = e.applyAction(s, seat: s.draft.currentPicker, type: 'draft_pick', payload: {'athlete_id': s.draft.pool.first}).state;
+        picks++;
+      }
+      eq(s.phase, 'select', '$n draft done');
+      eq(picks, 4 * n, '$n total picks');
+      eq(r2First, (r1First + 1) % n, '$n round2 starts left of round1');
+      for (var seat = 0; seat < n; seat++) {
+        eq(s.draft.teams[seat]!.length, 4, '$n seat$seat team of 4');
+        // 避开蛋/双胞胎的赛前选择，让此断言聚焦标准竞速流程。
+        final pick = s.draft.teams[seat]!.firstWhere((id) => id != 'egg' && id != 'twin');
+        s = e.applyAction(s, seat: seat, type: 'select', payload: {'athlete_ids': [pick]}).state;
+      }
+      eq(s.phase, 'race', '$n race starts');
+      eq(s.race.turnStep, 'single', '$n standard single');
+      eq(s.entries.where((x) => x.raceIndex == 0).length, n, '$n one entry per seat');
+      for (var seat = 0; seat < n; seat++) {
+        final es = s.entries.where((x) => x.raceIndex == 0 && x.seat == seat).toList();
+        eq(es.length, 1, '$n seat$seat one racer');
+        eq(es.single.slot, 0, '$n seat$seat slot0');
+      }
+      throwsIllegal(() => e.applyAction(s, seat: s.turnSeat, type: 'set_order', payload: {'order': [s.currentAthlete!]}), 'E_ACTION');
+      // 第 1 名冲线比赛继续；第 2 名冲线立即结束，仅发金/银。
+      final order = s.entries.where((x) => x.raceIndex == 0).map((x) => x.athleteId).toList();
+      e.warpRacer(s, <GameEvent>[], order[0], 10);
+      eq(s.phase, 'race', '$n one finisher keeps race alive');
+      eq(s.race.finishedOrder.length, 1, '$n one finisher recorded');
+      e.warpRacer(s, <GameEvent>[], order[1], 10);
+      eq(s.phase, 'race_result', '$n second finisher ends race');
+      eq(s.race.finishedOrder.length, 2, '$n two finishers recorded');
+      ok((s.scores.gold[0] ?? 0) > 0, '$n gold to first finisher seat0');
+      eq(s.scores.silver[0] ?? 0, 0, '$n first finisher seat0 no silver');
+      ok((s.scores.silver[1] ?? 0) > 0, '$n silver to second finisher seat1');
+    }
+  });
+
+  t('standard 3–6 players: final ranking covers every seat', () {
+    const ids = ['legs', 'coach', 'gunk', 'hare', 'banana', 'centaur'];
+    for (final n in [3, 4, 5, 6]) {
+      final e = MaEngine(defs());
+      var s = mkRace(e, teams: [for (var i = 0; i < n; i++) [ids[i]]], raceIndex: 3);
+      s.phase = 'race_result';
+      final res = e.applyAction(s, seat: 0, type: 'continue');
+      eq(res.state.phase, 'final', '$n final phase');
+      final fin = res.events.firstWhere((ev) => ev.kind == 'final_result');
+      eq((fin.data['ranking'] as List).length, n, '$n ranking rows');
+      eq((fin.data['totals'] as Map).length, n, '$n totals keys');
+    }
   });
 
   // ===== 汇总 =====
