@@ -15,6 +15,7 @@ class ClientSession {
   String? gameId;
   int epoch = 0;
   int lastServerSeq = 0;
+  String uid = ''; // 本机稳定身份；join 时上报，仅主机快照保存
   int _actionSeq = 0;
   final List<Map<String, Object?>> eventQueue = []; // 待播放动画事件
   void Function(String code, String msg)? onError;
@@ -30,9 +31,11 @@ class ClientSession {
 
   int get nextSeq => _actionSeq + 1;
 
-  void join(String nick) => io.send(Envelope(type: CMsg.join, payload: {'nick': nick, 'app_ver': '0.1.0'}));
+  void join(String nick) => io.send(Envelope(type: CMsg.join, payload: {'nick': nick, 'app_ver': '0.1.0', 'uid': uid}));
   void rejoin() {
     if (joinToken == null) return;
+    // 与房主 _rejoin 的 player.lastSeq = 0 配对：新连接从 seq 1 重新计数。
+    _actionSeq = 0;
     io.send(Envelope(type: CMsg.rejoin, payload: {'join_token': joinToken}));
   }
   void heartbeat() => io.send(Envelope(type: CMsg.heartbeat));
@@ -107,7 +110,6 @@ class ClientSession {
       // 恢复本人身份（进程重启后重连时 playerId 为空）。
       playerId = (env.payload['player_id'] as String?) ?? playerId;
       lastServerSeq = env.seq;
-      _actionSeq = 0;
       eventQueue.removeWhere((e) => (e['server_seq'] as num?)?.toInt() != null && (e['server_seq'] as num).toInt() <= env.seq);
       onState?.call();
       return;

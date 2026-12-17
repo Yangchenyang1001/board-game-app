@@ -76,8 +76,48 @@ BoxDecoration inkPill({Color color = Cup.mustard, double radius = 30}) => BoxDec
     );
 
 class CupText {
-  static const display = TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: Cup.ink, letterSpacing: 1.0, height: 1.1);
-  static const title = TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Cup.ink, letterSpacing: 0.5);
+  /// 中文展示字体：华文琥珀（STHupo，随包字体）。
+  static const String displayFamily = 'STHupo';
+
+  /// 英文/数字展示字体：Cooper Black（随包字体）。
+  static const String latinDisplayFamily = 'CooperBlack';
+
+  static const display = TextStyle(
+    fontFamily: displayFamily,
+    fontSize: 30,
+    fontWeight: FontWeight.w400,
+    color: Cup.ink,
+    letterSpacing: 1.0,
+    height: 1.1,
+  );
+  static const title = TextStyle(
+    fontFamily: displayFamily,
+    fontSize: 22,
+    fontWeight: FontWeight.w400,
+    color: Cup.ink,
+    letterSpacing: 0.5,
+  );
+  static const button = TextStyle(
+    fontFamily: displayFamily,
+    fontSize: 19,
+    fontWeight: FontWeight.w400,
+    color: Cup.ink,
+    letterSpacing: 1.0,
+  );
+  static const cardTitle = TextStyle(
+    fontFamily: displayFamily,
+    fontSize: 20,
+    fontWeight: FontWeight.w400,
+    color: Cup.ink,
+    letterSpacing: 0.8,
+  );
+  static const latinDisplay = TextStyle(
+    fontFamily: latinDisplayFamily,
+    fontSize: 12,
+    fontWeight: FontWeight.w400,
+    color: Cup.brown,
+    letterSpacing: 1.1,
+  );
   static const head = TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Cup.ink);
   static const body = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Cup.inkSoft, height: 1.35);
   static const label = TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Cup.ink, letterSpacing: 0.6);

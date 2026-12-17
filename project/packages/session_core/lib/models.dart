@@ -12,8 +12,9 @@ class Player {
   String nickname;
   final String joinToken;
   Conn conn;
-  final int seat;
+  int seat;
   final bool isHost;
+  final String uid; // 本机持久化的稳定身份，仅用于历史恢复匹配；旧快照为空串
   bool ready;
   int lastSeq; // 客户端 action 幂等
   int lastHeartbeatMs;
@@ -24,6 +25,7 @@ class Player {
     required this.joinToken,
     required this.seat,
     this.isHost = false,
+    this.uid = '',
     this.conn = Conn.online,
     this.ready = false,
     this.lastSeq = 0,
@@ -37,6 +39,7 @@ class Player {
         'conn': conn.name,
         'seat': seat,
         'is_host': isHost,
+        'uid': uid,
         'ready': ready,
       };
 
@@ -56,6 +59,7 @@ class Player {
         joinToken: j['join_token'] as String,
         seat: (j['seat'] as num).toInt(),
         isHost: j['is_host'] == true,
+        uid: (j['uid'] as String?) ?? '',
         conn: j['conn'] == 'offline' ? Conn.offline : Conn.online,
         ready: j['ready'] == true,
         lastSeq: (j['last_seq'] as num?)?.toInt() ?? 0,
@@ -75,6 +79,8 @@ class Room {
   final List<Player> players;
   int epoch; // 重连代数
   int serverSeq; // 全局事件序号
+  String matchId; // 对局实例 id；每局开始/重开生成，历史档案按它索引
+  Map<String, Object?>? resumeHint; // 仅大厅实时广播用，不写入房间快照
 
   Room({
     required this.roomId,
@@ -88,6 +94,7 @@ class Room {
     List<Player>? players,
     this.epoch = 0,
     this.serverSeq = 0,
+    this.matchId = '',
   }) : players = players ?? [];
 
   int get maxPlayers => gameId == 'splendor_duel' ? 2 : 6;
@@ -133,6 +140,8 @@ class Room {
         'ws_port': wsPort,
         'max_players': maxPlayers,
         'min_players': minPlayers,
+        'match_id': matchId,
+        if (resumeHint != null) 'resume': resumeHint,
         'players': [for (final p in players) p.toLobbyJson()],
       };
 
@@ -147,6 +156,7 @@ class Room {
         'created_at': createdAt,
         'epoch': epoch,
         'server_seq': serverSeq,
+        'match_id': matchId,
         'players': [for (final p in players) {...p.toJson(), 'last_seq': p.lastSeq, 'last_heartbeat_ms': p.lastHeartbeatMs}],
       };
 
@@ -161,6 +171,7 @@ class Room {
         createdAt: (j['created_at'] as num).toInt(),
         epoch: (j['epoch'] as num?)?.toInt() ?? 0,
         serverSeq: (j['server_seq'] as num?)?.toInt() ?? 0,
+        matchId: (j['match_id'] as String?) ?? '',
         players: [for (final p in (j['players'] as List)) Player.fromJson((p as Map).cast<String, Object?>())],
       );
 }

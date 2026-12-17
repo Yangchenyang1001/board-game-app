@@ -38,7 +38,9 @@ class HostSession {
   SdEngine get sd => _sd ??= SdEngine(assets.sd);
 
   // ---------- 建房 ----------
-  Room createRoom({required String hostNick, required String gameId, required int wsPort, String? roomName, required String connId}) {
+  String _newMatchId() => 'm${io.nowMs()}_${io.newId()}';
+
+  Room createRoom({required String hostNick, required String gameId, required int wsPort, String? roomName, required String connId, String hostUid = ''}) {
     final hostId = io.newId();
     final r = Room(
       roomId: io.newId(),
@@ -48,7 +50,7 @@ class HostSession {
       wsPort: wsPort,
       createdAt: io.nowMs(),
     );
-    final host = Player(playerId: hostId, nickname: r.uniqueNick(hostNick), joinToken: io.newId(), seat: 0, isHost: true, lastHeartbeatMs: io.nowMs());
+    final host = Player(playerId: hostId, nickname: r.uniqueNick(hostNick), joinToken: io.newId(), seat: 0, isHost: true, uid: hostUid, lastHeartbeatMs: io.nowMs());
     r.players.add(host);
     room = r;
     _bind(connId, hostId);
@@ -85,6 +87,14 @@ class HostSession {
     _broadcast(Envelope(type: SMsg.lobby, payload: r.lobbyJson()));
   }
 
+  /// 大厅实时补充信息（可恢复对局摘要）；AppStore 只在摘要变化时调用。
+  void setResumeHint(Map<String, Object?>? hint) {
+    final r = room;
+    if (r == null) return;
+    r.resumeHint = hint;
+    _lobbyBroadcast();
+  }
+
   // ---------- 入口 ----------
   void onMessage(String connId, Envelope env) {
     if (env.v != kProtocolVersion) {
@@ -119,7 +129,7 @@ class HostSession {
     if (r.players.length >= r.maxPlayers) return _errConn(connId, ErrCode.roomFull);
     final nick = (p['nick'] as String?) ?? '玩家';
     final pid = io.newId();
-    final player = Player(playerId: pid, nickname: r.uniqueNick(nick), joinToken: io.newId(), seat: r.nextSeat(), lastHeartbeatMs: io.nowMs());
+    final player = Player(playerId: pid, nickname: r.uniqueNick(nick), joinToken: io.newId(), seat: r.nextSeat(), uid: (p['uid'] as String?) ?? '', lastHeartbeatMs: io.nowMs());
     r.players.add(player);
     _bind(connId, pid);
     io.sendTo(connId, Envelope(type: SMsg.joinOk, payload: {'join_token': player.joinToken, 'player_id': pid, 'lobby': r.lobbyJson()}));
@@ -137,6 +147,9 @@ class HostSession {
       return _errConn(connId, ErrCode.badToken);
     }
     _bind(connId, player.playerId);
+    // 重连后客户端 action seq 从 1 重新计数（见 ClientSession.rejoin），
+    // 若保留旧 lastSeq，新动作会被 seq 幂等判断静默丢弃。
+    player.lastSeq = 0;
     player.conn = Conn.online;
     player.lastHeartbeatMs = io.nowMs();
     r.epoch++;
@@ -279,6 +292,7 @@ class HostSession {
     final g = p['game_id'] as String?;
     if (g != 'magical_athlete' && g != 'splendor_duel') return _err(pl.playerId, ErrCode.illegal, '未知游戏');
     room!.gameId = g!;
+    room!.resumeHint = null;
     for (final pl in room!.players) {
       pl.ready = false;
     }
@@ -291,6 +305,8 @@ class HostSession {
     if (r.state != RoomState.lobby) return _err(p.playerId, ErrCode.illegal, '非大厅阶段');
     if (!r.allReady) return _err(p.playerId, ErrCode.illegal, '尚有玩家未准备');
     if (!r.countOk) return _err(p.playerId, ErrCode.gameCount);
+    r.matchId = _newMatchId();
+    r.resumeHint = null;
     _setupGame();
     r.state = RoomState.playing;
     _gameStartBroadcast();
@@ -325,6 +341,7 @@ class HostSession {
     if (r.state != RoomState.paused) return _err(p.playerId, ErrCode.illegal, '房间未暂停');
     if (!r.allOnline) return _err(p.playerId, ErrCode.illegal, '仍有玩家离线');
     r.state = RoomState.playing;
+    r.resumeHint = null;
     for (final pl in r.players) {
       _send(pl.playerId, Envelope(type: SMsg.resume, seq: r.serverSeq, payload: {
         'game_id': r.gameId, 'room': r.lobbyJson(), 'state': _maskedFor(pl.seat),
@@ -337,6 +354,8 @@ class HostSession {
     final r = room!;
     if (!p.isHost) return _err(p.playerId, ErrCode.notHost);
     if (r.state != RoomState.over) return _err(p.playerId, ErrCode.illegal, '未结束');
+    r.matchId = _newMatchId();
+    r.resumeHint = null;
     _setupGame();
     r.state = RoomState.playing;
     _gameStartBroadcast();
@@ -346,8 +365,12 @@ class HostSession {
   void _backToLobby(Player p) {
     final r = room!;
     if (!p.isHost) return _err(p.playerId, ErrCode.notHost);
-    if (r.state != RoomState.over) return _err(p.playerId, ErrCode.illegal, '未结束');
+    if (r.state != RoomState.over && r.state != RoomState.paused) {
+      return _err(p.playerId, ErrCode.illegal, '未结束');
+    }
     r.state = RoomState.lobby;
+    r.matchId = '';
+    r.resumeHint = null;
     session = null;
     for (final pl in r.players) {
       pl.ready = false;
@@ -360,6 +383,7 @@ class HostSession {
     final r = room!;
     if (!p.isHost) return _err(p.playerId, ErrCode.notHost);
     r.state = RoomState.dissolved;
+    r.resumeHint = null;
     _broadcast(Envelope(type: SMsg.dissolve, payload: {'reason': 'host_dissolved'}), offlineToo: true);
     session = null;
   }
@@ -417,6 +441,8 @@ class HostSession {
     if (over) {
       r.state = RoomState.over;
       _broadcast(Envelope(type: SMsg.gameOver, seq: r.serverSeq, payload: {'result': result}), offlineToo: true);
+      // 同步房间状态为 over，否则客户端仍停留在对局页，无法切到结算/结果页。
+      _lobbyBroadcast();
       _persist();
     }
   }
@@ -427,6 +453,113 @@ class HostSession {
     if (s is MaSessionState) return s.viewFor(seat);
     if (s is SdSessionState) return s.viewFor(seat);
     return null;
+  }
+
+  /// 只校验不落盘：当前大厅是否可以采纳该旧快照。
+  /// 供房主计算大厅续局摘要（避免给客机广播一个点击后才发现不可用的提示）。
+  bool canAdoptSavedMatch({required Map<String, Object?> snapshot, required Room current}) {
+    final r = current;
+    if (r.state != RoomState.lobby) return false;
+    if ((snapshot['schema_ver'] as num?)?.toInt() != snapshotSchemaVersion) return false;
+    try {
+      final old = Room.fromJson((snapshot['room'] as Map).cast<String, Object?>());
+      if (old.matchId.isEmpty || old.gameId != r.gameId) return false;
+      if (old.state != RoomState.playing && old.state != RoomState.paused) return false;
+      final sess = snapshot['session'] as Map?;
+      if (sess == null) return false;
+      final gid = sess['game_id'] as String?;
+      if (gid != r.gameId) return false;
+      final st = (sess['state'] as Map).cast<String, Object?>();
+      final parsed = gid == 'magical_athlete' ? MaSessionState.fromJson(st) : SdSessionState.fromJson(st);
+      if (parsed is MaSessionState && parsed.phase == 'final') return false;
+      if (parsed is SdSessionState && parsed.phase == 'over') return false;
+      if (r.players.any((p) => p.uid.isEmpty) || old.players.any((p) => p.uid.isEmpty)) return false;
+      final curUids = r.players.map((p) => p.uid).toSet();
+      final oldUids = old.players.map((p) => p.uid).toSet();
+      if (curUids.length != r.players.length || oldUids.length != old.players.length) return false;
+      if (curUids.length != oldUids.length || !curUids.containsAll(oldUids)) return false;
+      final oldByUid = {for (final p in old.players) p.uid: p};
+      final curHost = r.players.firstWhere((p) => p.isHost);
+      final oldHost = oldByUid[curHost.uid];
+      if (oldHost == null || !oldHost.isHost) return false;
+      if (!r.allOnline) return false;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 大厅原班续局：把旧对局快照采纳进当前大厅，不重连、不重新准备。
+  /// 当前玩家保留自己的 playerId/连接/令牌，只按稳定 uid 映射回旧座位。
+  bool adoptSavedMatch(Map<String, Object?> snap) {
+    final r = room;
+    if (r == null || r.state != RoomState.lobby) return false;
+    if ((snap['schema_ver'] as num?)?.toInt() != snapshotSchemaVersion) return false;
+    try {
+      final old = Room.fromJson((snap['room'] as Map).cast<String, Object?>());
+      if (old.matchId.isEmpty || old.gameId != r.gameId) return false;
+      if (old.state != RoomState.playing && old.state != RoomState.paused) return false;
+      final sess = snap['session'] as Map?;
+      if (sess == null) return false;
+      final gid = sess['game_id'] as String?;
+      if (gid != r.gameId) return false;
+      final st = (sess['state'] as Map).cast<String, Object?>();
+      final parsed = gid == 'magical_athlete' ? MaSessionState.fromJson(st) : SdSessionState.fromJson(st);
+      if (parsed is MaSessionState && parsed.phase == 'final') return false;
+      if (parsed is SdSessionState && parsed.phase == 'over') return false;
+
+      // 原班身份必须一一对应；没有稳定 uid 的旧快照/旧成员不允许续局。
+      if (r.players.any((p) => p.uid.isEmpty) || old.players.any((p) => p.uid.isEmpty)) return false;
+      final curUids = r.players.map((p) => p.uid).toSet();
+      final oldUids = old.players.map((p) => p.uid).toSet();
+      if (curUids.length != r.players.length || oldUids.length != old.players.length) return false;
+      if (curUids.length != oldUids.length || !curUids.containsAll(oldUids)) return false;
+      final oldByUid = {for (final p in old.players) p.uid: p};
+      final curHost = r.players.firstWhere((p) => p.isHost);
+      final oldHost = oldByUid[curHost.uid];
+      if (oldHost == null || !oldHost.isHost) return false;
+      final seats = old.players.map((p) => p.seat).toSet();
+      if (seats.length != old.players.length) return false;
+
+      for (final p in r.players) {
+        p.seat = oldByUid[p.uid]!.seat;
+        p.ready = false;
+        p.lastSeq = 0;
+      }
+      session = parsed;
+      r.matchId = old.matchId;
+      r.serverSeq = old.serverSeq;
+      r.epoch++;
+      r.state = RoomState.playing;
+      r.resumeHint = null;
+      _gameStartBroadcast();
+      _persist();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 主机从历史快照恢复后，重绑本地房主连接并下发全量（不重启 WS 服务器）。
+  void reattachHost({String connId = 'host'}) {
+    final r = room;
+    if (r == null) return;
+    _bind(connId, r.hostPlayerId);
+    final p = r.host;
+    p.lastSeq = 0;
+    p.conn = Conn.online;
+    p.lastHeartbeatMs = io.nowMs();
+    r.epoch++;
+    _send(p.playerId, Envelope(type: SMsg.event, seq: r.serverSeq, payload: {
+      'kind': EventKind.full,
+      'game_id': r.gameId,
+      'room': r.lobbyJson(),
+      'state': _maskedFor(p.seat),
+      'epoch': r.epoch,
+      'player_id': p.playerId,
+      'seat': p.seat,
+    }));
+    _lobbyBroadcast();
   }
 
   // ---------- 快照 ----------

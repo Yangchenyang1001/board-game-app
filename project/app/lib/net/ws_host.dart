@@ -26,6 +26,9 @@ class WsHostIO implements HostIO {
   /// socket 断开 → 视同 leave。
   void Function(String connId)? onDisconnect;
 
+  /// 每次对局持久化后的旁路回调（历史档案按对局号落盘；不影响主快照）。
+  void Function(Map<String, Object?> snapshot)? onPersist;
+
   WsHostIO(this.store);
 
   /// 从 basePort 起尝试 retries 个端口，返回实际绑定端口；全失败抛 E_PORT_BUSY。
@@ -87,6 +90,7 @@ class WsHostIO implements HostIO {
   void persist(Map<String, Object?> snapshot) {
     // 异步落盘，不阻塞对局
     unawaited(store.save(snapshot));
+    onPersist?.call(snapshot);
   }
 
   @override

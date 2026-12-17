@@ -1,79 +1,117 @@
-/// 运动员图标网格 + 点击弹出技能详情（茶杯头风格）。
+/// 运动员图标网格 + 底部技能面板 + 纯头像按钮（编辑海报风占位版）。
+/// 规则（m02324/m02369）：瓦片只显示头像 + 名字，不再出现「可选/强制」中文提示；
+/// 可选项可点击，不可选项头像变暗；点击后在页面底部展开技能说明（可选项带操作按钮）。
 library;
 
 import 'package:flutter/material.dart';
 
 import '../state/app_store.dart';
-import '../theme/cuphead_theme.dart';
+import '../theme/poster_theme.dart';
 import 'character_avatar.dart';
+import 'poster_icons.dart';
+import 'poster_ui.dart';
 import 'widgets.dart';
 
-/// 单个图标瓦片：头像 + 名字 + 可选/强制小标 + 选中环。点击弹技能详情。
+/// 单个图标瓦片：头像 + 名字 + 选中环。
+/// 点击行为完全由 [onTap] 决定；为 null 时仅展示、不响应点击。
 class AthleteIconTile extends StatelessWidget {
   final AppStore store;
   final String id;
   final bool selected;
   final bool dim;
-  final bool actionable; // 是否显示可操作手型
+  final bool actionable;
+  final bool compact;
   final VoidCallback? onTap;
-  const AthleteIconTile({super.key, required this.store, required this.id, this.selected = false, this.dim = false, this.actionable = false, this.onTap});
+  const AthleteIconTile({
+    super.key,
+    required this.store,
+    required this.id,
+    this.selected = false,
+    this.dim = false,
+    this.actionable = false,
+    this.compact = false,
+    this.onTap,
+  });
+
   @override
   Widget build(BuildContext context) {
     final a = store.assets?.ma.athletes[id];
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: onTap ?? () => openAthleteSheet(context, store, id),
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Stack(clipBehavior: Clip.none, children: [
-            CharacterAvatar(id: id, size: 66, selected: selected, dim: dim),
-            if (selected)
-              Positioned(right: -2, bottom: -2, child: _badge(Icons.check, Cup.teal)),
-            if (actionable && !selected)
-              Positioned(right: -2, bottom: -2, child: _badge(Icons.touch_app, Cup.cherry)),
+    final avatarSize = compact ? 44.0 : 66.0;
+    final nameWidth = compact ? 60.0 : 78.0;
+    return Semantics(
+      button: actionable && onTap != null,
+      selected: selected,
+      label: '${a?.nameZh ?? id}${dim ? '，不可选' : ''}',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.all(compact ? 2 : 4),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Stack(clipBehavior: Clip.none, children: [
+              CharacterAvatar(id: id, size: avatarSize, selected: selected, dim: dim),
+              if (selected)
+                Positioned(right: -2, bottom: -2, child: _badge(Icons.check, Poster.yellow, Poster.ink)),
+            ]),
+            SizedBox(height: compact ? 2 : 4),
+            SizedBox(
+              width: nameWidth,
+              child: Text(
+                a?.nameZh ?? id,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: PosterText.label.copyWith(color: Poster.ink, fontSize: compact ? 12 : 13),
+              ),
+            ),
           ]),
-          const SizedBox(height: 4),
-          SizedBox(
-            width: 76,
-            child: Text(a?.nameZh ?? id,
-                textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: CupText.label),
-          ),
-          Text(a == null ? '' : (a.isOptional ? '可选' : '强制'),
-              style: CupText.tiny.copyWith(color: a != null && a.isOptional ? Cup.teal : Cup.mustard, fontSize: 9)),
-        ]),
+        ),
       ),
     );
   }
 
-  Widget _badge(IconData ic, Color c) => Container(
+  Widget _badge(IconData ic, Color bg, Color fg) => Container(
         padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(color: c, shape: BoxShape.circle, border: Border.all(color: Cup.ink, width: 1.5)),
-        child: Icon(ic, size: 12, color: Cup.cream),
+        decoration: BoxDecoration(color: bg, shape: BoxShape.circle, border: Border.all(color: Poster.ink, width: 1.5)),
+        child: PosterIcon(icon: ic, size: 12, color: fg),
       );
 }
 
-/// 图标网格（自适应换行）。
+/// 图标网格（自适应换行）。[dim] 整体置灰不可选；[compact] 用于对局内的能力选人。
 class AthleteIconGrid extends StatelessWidget {
   final AppStore store;
   final List<String> ids;
   final Set<String> selected;
   final bool actionable;
+  final bool dim;
+  final bool compact;
   final void Function(String id)? onTap;
-  const AthleteIconGrid({super.key, required this.store, required this.ids, this.selected = const {}, this.actionable = false, this.onTap});
+  const AthleteIconGrid({
+    super.key,
+    required this.store,
+    required this.ids,
+    this.selected = const {},
+    this.actionable = false,
+    this.dim = false,
+    this.compact = false,
+    this.onTap,
+  });
+
   @override
   Widget build(BuildContext context) {
     if (ids.isEmpty) return const EmptyHint('暂无运动员', icon: Icons.style);
     return Wrap(
-      spacing: 4,
-      runSpacing: 8,
+      spacing: compact ? 4 : 4,
+      runSpacing: compact ? 4 : 8,
       children: [
         for (final id in ids)
           AthleteIconTile(
             store: store,
             id: id,
             selected: selected.contains(id),
+            dim: dim,
             actionable: actionable,
+            compact: compact,
             onTap: onTap == null ? null : () => onTap!(id),
           ),
       ],
@@ -81,63 +119,176 @@ class AthleteIconGrid extends StatelessWidget {
   }
 }
 
-/// 技能详情底部弹层：大头像 + 名字 + 完整技能描述 + 可选操作按钮。
-Future<void> openAthleteSheet(
-  BuildContext context,
-  AppStore store,
-  String id, {
-  String? actionLabel,
-  VoidCallback? onAction,
-  bool selected = false,
-  Color actionColor = Cup.cherry,
-}) {
-  final a = store.assets?.ma.athletes[id];
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: Colors.transparent,
-    isScrollControlled: true,
-    builder: (ctx) => Container(
-      margin: const EdgeInsets.all(12),
-      padding: const EdgeInsets.all(18),
-      decoration: inkPanel(color: Cup.cream, radius: 24),
-      child: SafeArea(
-        top: false,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+/// 纯头像按钮：只显示头像（可带选中环 / 序号徽标 / 禁用态），不显示可见中文名；
+/// 中文名仅作为 Semantics / tooltip，用于竞速待决选择、换位目标与出场顺序选择。
+class AthleteAvatarButton extends StatelessWidget {
+  final AppStore store;
+  final String id;
+  final VoidCallback? onTap;
+  final bool selected;
+  final bool dim;
+  final bool enabled;
+  final String? badge;
+  final double size;
+  const AthleteAvatarButton({
+    super.key,
+    required this.store,
+    required this.id,
+    this.onTap,
+    this.selected = false,
+    this.dim = false,
+    this.enabled = true,
+    this.badge,
+    this.size = 40,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final name = store.assets?.ma.athletes[id]?.nameZh ?? id;
+    final active = enabled && onTap != null;
+    return Semantics(
+      button: active,
+      enabled: active,
+      selected: selected,
+      label: name,
+      child: Tooltip(
+        message: name,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: active ? onTap : null,
+          child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: Stack(clipBehavior: Clip.none, children: [
+              CharacterAvatar(id: id, size: size, selected: selected, dim: dim || !enabled),
+              if (badge != null && badge!.isNotEmpty)
+                Positioned(
+                  right: -3,
+                  top: -3,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Poster.yellow,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Poster.ink, width: 1.5),
+                    ),
+                    child: Text(
+                      badge!,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontFamily: PosterText.titleFamily,
+                        fontSize: 10,
+                        height: 1.1,
+                        fontWeight: FontWeight.w400,
+                        color: Poster.ink,
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 页面底部技能面板：头像 40 + 标题 + 中文技能描述（内部滚动即可）+ 可选操作按钮 + 关闭。
+/// 非模态，不改变页面其余部分的交互；[showName] 为 false 时标题固定为「技能说明」
+/// （竞速中不显示角色中文名）。
+class AthleteSkillPanel extends StatelessWidget {
+  final AppStore store;
+  final String id;
+  final VoidCallback onClose;
+  final VoidCallback? onAction;
+  final String? actionLabel;
+  final Color actionColor;
+  final bool selected;
+  final bool showName;
+  const AthleteSkillPanel({
+    super.key,
+    required this.store,
+    required this.id,
+    required this.onClose,
+    this.onAction,
+    this.actionLabel,
+    this.actionColor = Poster.accent,
+    this.selected = false,
+    this.showName = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final a = store.assets?.ma.athletes[id];
+    final fg = actionColor.computeLuminance() < 0.5 ? Poster.cream : Poster.ink;
+    return Container(
+      key: const ValueKey('ma-skill-panel'),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      decoration: BoxDecoration(
+        color: Poster.cream,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Poster.ink, width: 2.5),
+        boxShadow: const [BoxShadow(color: Poster.ink, offset: Offset(2, 3))],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Row(children: [
-            CharacterAvatar(id: id, size: 92, selected: selected),
-            const SizedBox(width: 14),
+            CharacterAvatar(id: id, size: 40, selected: selected),
+            const SizedBox(width: 8),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(a?.nameZh ?? id, style: CupText.title),
-                const SizedBox(height: 6),
-                StatusPill(a != null && a.isOptional ? '可选能力' : '强制能力', color: a != null && a.isOptional ? Cup.teal : Cup.mustard),
-              ]),
+              child: Text(
+                showName ? (a?.nameZh ?? id) : '技能说明',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: PosterText.cardTitle.copyWith(fontSize: 15, color: Poster.ink),
+              ),
+            ),
+            PosterIconButton(
+              key: const ValueKey('ma-skill-close'),
+              icon: Icons.close_rounded,
+              label: '关闭技能',
+              size: 30,
+              iconSize: 16,
+              onTap: onClose,
             ),
           ]),
-          const SizedBox(height: 14),
-          const SectionTitle('技能描述', icon: Icons.auto_stories),
-          Text(a?.abilityTextZh ?? '（暂无描述）', style: CupText.body),
-          if ((a?.abilityTextEn ?? '').isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text('英文原文', style: CupText.label.copyWith(color: Cup.inkSoft)),
-            const SizedBox(height: 2),
-            Text(a?.abilityTextEn ?? '', style: CupText.tiny.copyWith(fontStyle: FontStyle.italic, height: 1.3)),
-          ],
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 56),
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Text(
+                a?.abilityTextZh ?? '（暂无描述）',
+                style: PosterText.body.copyWith(fontSize: 13, height: 1.35, color: Poster.ink),
+              ),
+            ),
+          ),
           if (onAction != null) ...[
-            const SizedBox(height: 18),
-            CartoonButton(
-              label: actionLabel ?? '确定',
-              icon: selected ? Icons.close : Icons.check,
-              color: actionColor,
-              expand: true,
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                onAction();
-              },
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: PosterGlossButton(
+                key: const ValueKey('ma-skill-select'),
+                label: actionLabel ?? '选择',
+                icon: selected ? Icons.close_rounded : Icons.check_rounded,
+                background: actionColor,
+                foreground: fg,
+                height: 32,
+                radius: 8,
+                expand: false,
+                fontSize: 13,
+                letterSpacing: 0.2,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                mini: true,
+                onTap: onAction,
+              ),
             ),
           ],
-        ]),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }

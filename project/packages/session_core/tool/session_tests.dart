@@ -317,6 +317,103 @@ void main() {
     eq(me['seat'], seat, 'seat resolved (not fallback 0)');
   });
 
+  t('rejoin resets client+host action seq → new action accepted', () {
+    final h = Harness(assets);
+    h.createRoom('magical_athlete');
+    final c = h.client('c1');
+    c.join('客人');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true); // client seq=1
+    h.hostAct(CMsg.start, {}, 2);
+    final pl = h.host.room!.players.firstWhere((p) => p.seat == 1);
+    eq(pl.lastSeq, 1, 'host lastSeq before rejoin');
+    c.rejoin();
+    eq(pl.lastSeq, 0, 'host resets lastSeq on rejoin');
+    eq(c.nextSeq, 1, 'client seq reset on rejoin');
+    // 重连后的首个动作必须到达主机（不再被 seq 幂等静默吞掉）：
+    // playing 中发 ready 会被主机回「非大厅阶段」错误，而不是毫无反馈。
+    String? err;
+    c.onError = (code, msg) => err = code;
+    c.ready(true);
+    ok(err != null, 'post-rejoin action reached host: $err');
+    eq(pl.lastSeq, 1, 'host advanced lastSeq after new action');
+  });
+
+  t('game over broadcasts lobby over so clients leave game page', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('a');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    var seq = 200;
+    toMandatory(h, c, () => seq++);
+    final sd = h.host.session as SdSessionState;
+    final seat = sd.turnSeat;
+    final winner = sd.boards[seat];
+    final card = assets.sd.cards.values.firstWhere((x) => x.prestige >= 4 && x.crowns == 0);
+    for (var i = 0; i < 5; i++) {
+      winner.cards.add(card.id);
+    }
+    final pos = sd.market.board.indexWhere((x) => x != null && x != TokenColor.gold);
+    ok(pos >= 0, 'gem available');
+    act(h, c, seat, 'take_tokens', {'positions': [pos]}, seq++);
+    final after = h.host.session as SdSessionState;
+    eq(after.phase, 'over', 'session over');
+    eq(h.host.room!.state, RoomState.over, 'room over');
+    eq(c.lobby?['state'], 'over', 'client lobby state over');
+  });
+
+  t('stable uid: lobby adopts old match only for same original players', () {
+    final old = Harness(assets);
+    old.host.createRoom(hostNick: '房主', gameId: 'splendor_duel', wsPort: 47651, connId: 'host', hostUid: 'h1');
+    final oc = old.client('c1');
+    oc.uid = 'g1';
+    oc.join('客人');
+    old.hostAct(CMsg.ready, {'ready': true}, 1);
+    oc.ready(true);
+    old.hostAct(CMsg.start, {}, 2);
+    final snap = jsonDecode(jsonEncode(old.host.snapshot())) as Map<String, Object?>;
+    final oldMatchId = old.host.room!.matchId;
+    ok(oldMatchId.isNotEmpty, 'old match has id');
+    eq((snap['room'] as Map)['match_id'], oldMatchId, 'snapshot stores match id');
+
+    final h = Harness(assets);
+    h.host.createRoom(hostNick: '房主', gameId: 'splendor_duel', wsPort: 47651, connId: 'host', hostUid: 'h1');
+    final c = h.client('c1');
+    c.uid = 'g1';
+    c.join('客人');
+    ok(h.host.room!.allOnline, 'all online');
+    ok(h.host.canAdoptSavedMatch(snapshot: snap, current: h.host.room!), 'adoptable');
+    ok(h.host.adoptSavedMatch(snap), 'adopted');
+    eq(h.host.room!.state, RoomState.playing, 'playing after adopt');
+    eq(h.host.room!.matchId, oldMatchId, 'match id adopted');
+    eq(h.host.room!.players.firstWhere((p) => p.uid == 'g1').seat, 1, 'guest seat mapped');
+    ok(c.state != null, 'client got full state');
+    eq(c.lobby?['state'], 'playing', 'client lobby playing');
+
+    final h3 = Harness(assets);
+    h3.host.createRoom(hostNick: '房主', gameId: 'splendor_duel', wsPort: 47651, connId: 'host', hostUid: 'h1');
+    final c3 = h3.client('c1');
+    c3.uid = 'g2';
+    c3.join('陌生人');
+    ok(!h3.host.canAdoptSavedMatch(snapshot: snap, current: h3.host.room!), 'other uid rejected');
+  });
+
+  t('resume hint is carried in lobby broadcast', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('客人');
+    const hint = {'match_id': 'old-m', 'game_id': 'splendor_duel', 'available': 2};
+    h.host.setResumeHint(hint);
+    eq(c.lobby?['resume'], hint, 'guest receives resume hint');
+    eq((c.lobby?['resume'] as Map?)?['available'], 2, 'available count');
+    h.host.setResumeHint(null);
+    ok(c.lobby?['resume'] == null, 'hint cleared');
+  });
+
   print('SESSION TESTS: pass=$_pass fail=$_fail');
   if (_failures.isNotEmpty) {
     print('FAILURES:\n${_failures.join('\n---\n')}');

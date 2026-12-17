@@ -26,3 +26,21 @@ flutter:
   assets:
     - assets/rules/magical_athlete/
     - assets/rules/splendor_duel/
+    - assets/art/
+    - assets/art/athletes/
+    - assets/art/backgrounds/
+    - assets/art/icons/
+    - assets/art/ui/
+    - assets/art/ma/
+    - assets/art/sd/gems/
+    - assets/art/sd/cards/
+  fonts:
+    - family: STHupo
+      fonts:
+        - asset: assets/fonts/STHUPO.TTF
+    - family: CooperBlack
+      fonts:
+        - asset: assets/fonts/COOPBL.TTF
+    - family: NotoSansSC
+      fonts:
+        - asset: assets/fonts/NotoSansSC-VF.ttf

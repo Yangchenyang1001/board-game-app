@@ -38,6 +38,13 @@ class AppConfig {
   static const int maMaxPlayers = 6;
   static const int sdPlayers = 2;
 
+  // 历史档案 / 恢复
+  static const int historyMaxCompleted = 50;
+  static const int resumeWaitSeconds = 60;
+  static const Duration resumeProbeTimeout = Duration(seconds: 3);
+  static const int debugApiPort = 47777;
+  static const int debugApiPortRetries = 5;
+
   // App 信息
   static const String appWorkName = '局域网桌游派对'; // TBD-6 正式名发布前定
   static const String appVersion = '0.1.0';

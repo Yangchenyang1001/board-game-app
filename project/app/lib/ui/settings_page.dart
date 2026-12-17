@@ -1,12 +1,15 @@
 /// P12 设置：昵称、静音、关于。
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../config.dart';
-import '../theme/cuphead_theme.dart';
+import '../theme/poster_theme.dart';
 import 'game_shell.dart';
-import 'widgets.dart';
+import 'history_page.dart';
+import 'poster_ui.dart';
+import 'rules_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -24,63 +27,194 @@ class _SettingsPageState extends State<SettingsPage> {
     super.dispose();
   }
 
+  void _goTab(BuildContext context, PosterTab tab) {
+    final nav = Navigator.of(context);
+    switch (tab) {
+      case PosterTab.home:
+        nav.popUntil((r) => r.isFirst);
+      case PosterTab.rules:
+        if (nav.canPop()) {
+          nav.pushReplacement(MaterialPageRoute(builder: (_) => const RulesPage()));
+        } else {
+          nav.push(MaterialPageRoute(builder: (_) => const RulesPage()));
+        }
+      case PosterTab.history:
+        if (nav.canPop()) {
+          nav.pushReplacement(MaterialPageRoute(builder: (_) => const HistoryPage()));
+        } else {
+          nav.push(MaterialPageRoute(builder: (_) => const HistoryPage()));
+        }
+      case PosterTab.settings:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    return GameScaffold(
+    final debugPort = store.debugApiPort ?? AppConfig.debugApiPort;
+    return PosterPageScaffold(
       title: '设置',
-      showBack: true,
+      backgroundAsset: 'rules',
+      showBack: store.inRoom && Navigator.of(context).canPop(),
+      dockPanel: store.inRoom
+          ? null
+          : PosterDock(active: PosterTab.settings, onSelect: (tab) => _goTab(context, tab)),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.zero,
         children: [
-          const SectionTitle('昵称', icon: Icons.badge),
-          const SizedBox(height: 8),
-          InkPanel(
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _nick,
-                  maxLength: AppConfig.nicknameMaxChars,
-                  decoration: const InputDecoration(labelText: '昵称', counterText: ''),
+          // Hero 纸面板
+          Container(
+            decoration: PosterDecoration.panel(shadow: Poster.shadowHero),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('LOCAL PREFERENCES · 本机设置', style: PosterText.caption),
+                const SizedBox(height: 6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          style: PosterText.hero.copyWith(fontSize: 30, height: 1.1, letterSpacing: -0.5),
+                          children: const [
+                            TextSpan(text: '玩家'),
+                            TextSpan(text: '设置', style: TextStyle(color: Poster.accent)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const ArtSlot(
+                      assetId: 'ui/avatar_player',
+                      size: 72,
+                      circle: true,
+                      label: '玩家头像',
+                      icon: Icons.person_outline,
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              CartoonButton(
-                label: '保存',
-                small: true,
-                color: Cup.teal,
-                onPressed: () => store.setNick(_nick.text),
-              ),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          const SectionTitle('声音', icon: Icons.volume_up),
-          const SizedBox(height: 8),
-          InkPanel(
-            child: SwitchListTile(
-              title: const Text('静音', style: CupText.body),
-              subtitle: const Text('关闭音效与触觉反馈', style: CupText.tiny),
-              value: store.muted,
-              activeThumbColor: Cup.cherry,
-              onChanged: (v) => store.setMuted(v),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: PosterDecoration.sticker(color: Poster.yellow, radius: 4),
+                  child: Text('昵称 · 声音 · 关于', style: PosterText.sticker),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-          const SectionTitle('关于', icon: Icons.info),
-          const SizedBox(height: 8),
-          const InkPanel(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('App 版本：${AppConfig.appVersion}', style: CupText.body),
-              SizedBox(height: 4),
-              Text('协议版本：v${AppConfig.protocolVersion}', style: CupText.body),
-              SizedBox(height: 4),
-              Text('规则数据：胡闹运动会 36 运动员 / 璀璨宝石对决 67 卡 + 4 皇室',
-                  style: CupText.tiny),
-              SizedBox(height: 8),
-              Text('UI 风格借鉴茶杯头 / 复古迪士尼漫画（原创绘制，无版权素材）。',
-                  style: CupText.tiny),
-            ]),
+          const SizedBox(height: 18),
+          const PosterSection(label: '昵称', en: 'PROFILE', icon: Icons.badge_outlined),
+          const SizedBox(height: 10),
+          PosterCard(
+            child: Row(
+              children: [
+                Expanded(
+                  child: PosterInput(
+                    controller: _nick,
+                    label: '昵称',
+                    maxLength: AppConfig.nicknameMaxChars,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                PosterButton(
+                  label: '保存',
+                  onTap: () => store.setNick(_nick.text),
+                  background: Poster.yellow,
+                  foreground: Poster.ink,
+                  height: 48,
+                  expand: false,
+                  fontSize: 15,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+              ],
+            ),
           ),
+          const SizedBox(height: 18),
+          const PosterSection(label: '声音', en: 'SOUND', icon: Icons.volume_up_outlined),
+          const SizedBox(height: 10),
+          PosterCard(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('静音', style: PosterText.body.copyWith(fontWeight: FontWeight.w900, fontSize: 16)),
+                      const SizedBox(height: 4),
+                      Text('关闭音效与触觉反馈', style: PosterText.caption),
+                    ],
+                  ),
+                ),
+                PosterSwitch(
+                  value: store.muted,
+                  onChanged: (v) => store.setMuted(v),
+                  label: '静音',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          const PosterSection(label: '关于', en: 'ABOUT', icon: Icons.info_outline),
+          const SizedBox(height: 10),
+          PosterCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('App 版本：${AppConfig.appVersion}', style: PosterText.body),
+                const SizedBox(height: 4),
+                Text('协议版本：v${AppConfig.protocolVersion}', style: PosterText.body),
+                const SizedBox(height: 4),
+                Text('规则数据：胡闹运动会 36 运动员 / 璀璨宝石对决 67 卡 + 4 皇室',
+                    style: PosterText.caption),
+                const SizedBox(height: 10),
+                const PosterDashed(color: Poster.ink, thickness: 1.5, dash: 4, gap: 4),
+                const SizedBox(height: 10),
+                Text(
+                  '界面为编辑海报风（复古怪诞海报）；对局骰子与动效贴图沿用茶杯头（Cuphead）手绘卡通风格；所有素材均手写/自绘，无版权素材。',
+                  style: PosterText.caption,
+                ),
+              ],
+            ),
+          ),
+          if (kDebugMode) ...[
+            const SizedBox(height: 18),
+            const PosterSection(label: '调试接口', en: 'DEBUG API', icon: Icons.bug_report_outlined),
+            const SizedBox(height: 10),
+            PosterCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'http://127.0.0.1:$debugPort',
+                    style: PosterText.body.copyWith(fontWeight: FontWeight.w900, fontSize: 16),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    store.debugApiPort != null
+                        ? '主机调试接口运行中（仅 debug 构建、仅房主、仅本机回环；离开房间自动停止）。'
+                        : '仅 debug 构建、仅房主可用；创建房间或恢复主机对局后自动在 127.0.0.1:$debugPort 启动。',
+                    style: PosterText.caption,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'GET  /api/matches\n'
+                    'GET  /api/snapshot?match_id=<id>\n'
+                    'PATCH /api/snapshot  body: {"match_id":"<id>","patch":{...}}\n'
+                    'patch 按 JSON Merge Patch 修改主机存档中的上局数据；随后回大厅/战绩页恢复即可复现。',
+                    style: PosterText.caption,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '从电脑访问模拟器时先执行：adb forward tcp:$debugPort tcp:$debugPort',
+                    style: PosterText.caption,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
         ],
       ),
     );

@@ -6,8 +6,11 @@ import 'package:rules_core/rules_core.dart';
 
 import '../state/app_store.dart';
 import '../sfx/sfx.dart';
-import '../theme/cuphead_theme.dart';
+import '../theme/poster_theme.dart';
 import 'game_shell.dart';
+import 'gem_sprite.dart';
+import 'poster_icons.dart';
+import 'poster_ui.dart';
 import 'widgets.dart';
 
 Map<String, Object?> _m(Object? v) =>
@@ -15,6 +18,33 @@ Map<String, Object?> _m(Object? v) =>
 List<Object?> _l(Object? v) => v is List ? v : const [];
 List<String> _ls(Object? v) => _l(v).map((e) => '$e').toList();
 int _i(Object? v) => v is bool ? (v ? 1 : 0) : (v as num?)?.toInt() ?? 0;
+
+const _gemNames = <String, String>{
+  'white': '钻石',
+  'blue': '蓝宝石',
+  'green': '祖母绿',
+  'red': '红宝石',
+  'black': '黑宝石',
+  'pearl': '珍珠',
+  'gold': '黄金',
+};
+String _gemName(String key) => _gemNames[key] ?? key;
+
+Color _gemColor(String key) => switch (key) {
+      'white' => Poster.cap,
+      'blue' => Poster.blue,
+      'green' => Poster.yellowDeep,
+      'red' => Poster.red,
+      'black' => Poster.inkSoft,
+      'pearl' => Poster.cream,
+      'gold' => Poster.yellow,
+      _ => Poster.paper,
+    };
+
+EdgeInsets _listPad(BuildContext context) =>
+    EdgeInsets.only(top: 12, bottom: 24 + MediaQuery.of(context).padding.bottom);
+
+enum _SdPage { market, tokens }
 
 class SdGamePage extends StatefulWidget {
   const SdGamePage({super.key});
@@ -25,6 +55,28 @@ class SdGamePage extends StatefulWidget {
 class _SdGamePageState extends State<SdGamePage> {
   final Set<int> _selPos = {};
   final Map<String, int> _discard = {};
+  _SdPage _page = _SdPage.market;
+  String? _turnKey;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final v = StoreScope.of(context).view ?? {};
+    final key = '${v['turn_seat']}|${v['turn_step']}|${v['pending']}';
+    if (_turnKey != null && _turnKey != key) {
+      _selPos.clear();
+      _discard.clear();
+    }
+    _turnKey = key;
+  }
+
+  void _onTake(AppStore store) {
+    store.act('take_tokens', {'positions': _selPos.toList()});
+    setState(() {
+      _selPos.clear();
+      _page = _SdPage.market;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +84,11 @@ class _SdGamePageState extends State<SdGamePage> {
     final v = store.view ?? {};
     final boards = _l(v['boards']).map(_m).toList();
     if (boards.length < 2) {
-      return const GameScaffold(title: '璀璨宝石对决', body: EmptyHint('等待开局…'));
+      return const GameScaffold(
+        title: '璀璨宝石对决',
+        backgroundAsset: 'sd_board',
+        body: Center(child: EmptyHint('等待开局…')),
+      );
     }
     final mySeat = store.mySeat;
     final me = boards[mySeat];
@@ -43,130 +99,390 @@ class _SdGamePageState extends State<SdGamePage> {
     final pending = _m(v['pending']);
     final market = _m(v['market']);
     final defs = store.assets?.sd;
+    final canAct = myTurn && step == 'mandatory' && pending.isEmpty;
+    final board = _l(market['board']);
+    final selectedColors = <String>[
+      for (final i in _selPos)
+        if (i >= 0 && i < board.length && board[i] is String) '${board[i]}',
+    ];
+    final specialDock = pending.isNotEmpty ||
+        (myTurn && (step == 'optional_privilege' || step == 'optional_refill'));
 
     return GameScaffold(
       title: '璀璨宝石对决',
-      body: ListView(padding: const EdgeInsets.all(12), children: [
-        _TurnBanner(store: store, v: v, myTurn: myTurn, step: step),
-        const SizedBox(height: 10),
-        _VictoryProgress(store: store, me: me, opp: opp),
-        const SizedBox(height: 10),
-        if (pending.isNotEmpty)
-          _PendingPanel(
+      backgroundAsset: 'sd_board',
+      body: LayoutBuilder(builder: (context, cons) {
+        final safeBottom = MediaQuery.of(context).padding.bottom;
+        final dock = pending.isNotEmpty
+            ? _PendingPanel(
+                store: store,
+                pending: pending,
+                me: me,
+                opp: opp,
+                v: v,
+                discard: _discard,
+                onDiscardChange: () => setState(() {}),
+              )
+            : (myTurn && step == 'optional_privilege')
+                ? _PrivilegeStep(store: store, me: me)
+                : (myTurn && step == 'optional_refill')
+                    ? _RefillStep(store: store)
+                    : _SdNormalTray(
+                        page: _page,
+                        myTurn: myTurn,
+                        canAct: canAct,
+                        selectedColors: selectedColors,
+                        onClear: () => setState(_selPos.clear),
+                        onTake: () => _onTake(store),
+                      );
+        final dockWidget = KeyedSubtree(
+          key: const ValueKey('sd-action-tray'),
+          child: specialDock
+              ? ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: cons.maxHeight * 0.55),
+                  child: SingleChildScrollView(
+                    key: const ValueKey('sd-action-tray-scroll'),
+                    child: dock,
+                  ),
+                )
+              : dock,
+        );
+        return Column(children: [
+          _PlayerSummaryPair(
             store: store,
-            pending: pending,
             me: me,
             opp: opp,
-            v: v,
-            discard: _discard,
-            onDiscardChange: () => setState(() {}),
-          )
-        else if (myTurn && step == 'optional_privilege')
-          _PrivilegeStep(store: store, me: me)
-        else if (myTurn && step == 'optional_refill')
-          _RefillStep(store: store)
-        else if (myTurn && step == 'mandatory')
-          _MandatoryHint(selPos: _selPos, onTake: () {
-            store.act('take_tokens', {'positions': _selPos.toList()});
-            setState(_selPos.clear);
-          }, onClear: () => setState(_selPos.clear)),
-        const SizedBox(height: 10),
-        const SectionTitle('市场金字塔', icon: Icons.diamond),
-        const SizedBox(height: 6),
-        _MarketPyramid(
-          store: store,
-          market: market,
-          enabled: myTurn && step == 'mandatory' && pending.isEmpty,
-        ),
-        const SizedBox(height: 10),
-        const SectionTitle('筹码盘', icon: Icons.grid_on),
-        const SizedBox(height: 6),
-        _TokenBoard(
-          market: market,
-          selPos: _selPos,
-          enabled: myTurn && step == 'mandatory' && pending.isEmpty,
-          onTap: (i) => setState(() {
-            if (_selPos.contains(i)) {
-              _selPos.remove(i);
-            } else {
-              _selPos.add(i);
-            }
-          }),
-        ),
-        const SizedBox(height: 10),
-        _PlayerPanel(store: store, board: me, title: '我', mine: true),
-        const SizedBox(height: 8),
-        _PlayerPanel(store: store, board: opp, title: '对手', mine: false),
-        const SizedBox(height: 10),
-        const SectionTitle('日志', icon: Icons.receipt_long),
-        InkPanel(
-          color: Cup.cream,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (final line in _ls(v['log']).reversed.take(6))
-              Text('· $line', style: CupText.tiny),
-          ]),
-        ),
-        if (defs == null) const EmptyHint('数据未加载'),
-      ]),
+            myTurn: myTurn,
+            extraTurn: v['extra_turn'] == true,
+          ),
+          const SizedBox(height: 6),
+          _VictoryLine(store: store),
+          const SizedBox(height: 6),
+          _SdTabs(
+            page: _page,
+            selectedCount: _selPos.length,
+            onSelect: (p) => setState(() => _page = p),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _page == _SdPage.market
+                ? _SdMarketPage(
+                    store: store,
+                    market: market,
+                    myBoard: me,
+                    oppBoard: opp,
+                    enabled: canAct,
+                    showDefs: defs != null,
+                    lastLog: _ls(v['log']).isEmpty ? '' : _ls(v['log']).last,
+                    onOpenCard: (id, from, level, index) =>
+                        _showCard(context, store, id, from, level, index),
+                    onOpenLog: () => _showLogSheet(context, _ls(v['log'])),
+                  )
+                : _SdTokensPage(
+                    market: market,
+                    selPos: _selPos,
+                    enabled: canAct,
+                    onToggle: (i) => setState(() {
+                      if (_selPos.contains(i)) {
+                        _selPos.remove(i);
+                      } else if (_selPos.length < 3) {
+                        _selPos.add(i);
+                      }
+                    }),
+                  ),
+          ),
+          const SizedBox(height: 10),
+          dockWidget,
+          SizedBox(height: safeBottom),
+        ]);
+      }),
     );
   }
 }
 
-class _TurnBanner extends StatelessWidget {
-  const _TurnBanner({required this.store, required this.v, required this.myTurn, required this.step});
+class _PlayerSummaryPair extends StatelessWidget {
+  const _PlayerSummaryPair({
+    required this.store,
+    required this.me,
+    required this.opp,
+    required this.myTurn,
+    required this.extraTurn,
+  });
   final AppStore store;
-  final Map<String, Object?> v;
+  final Map<String, Object?> me;
+  final Map<String, Object?> opp;
   final bool myTurn;
-  final String step;
+  final bool extraTurn;
+
   @override
   Widget build(BuildContext context) {
-    final stepZh = switch (step) {
-      'optional_privilege' => '可选：使用特权',
-      'optional_refill' => '可选：补充市场',
-      'mandatory' => '强制行动',
-      _ => step,
-    };
-    return InkPanel(
-      color: (myTurn ? Cup.cherry : Cup.sky).withValues(alpha: 0.25),
-      child: Row(children: [
-        Expanded(
-          child: Text(myTurn ? '你的回合 · $stepZh' : '对手回合', style: CupText.head),
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(
+        child: _PlayerSummaryCard(
+          key: const ValueKey('sd-player-me'),
+          store: store,
+          board: me,
+          title: '我',
+          activeTurn: myTurn,
+          status: myTurn ? '你的回合${extraTurn ? ' · 额外' : ''}' : '等待中',
         ),
-        if (v['extra_turn'] == true) const StatusPill('额外回合', color: Cup.gold),
-      ]),
-    );
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: _PlayerSummaryCard(
+          key: const ValueKey('sd-player-opp'),
+          store: store,
+          board: opp,
+          title: '对手',
+          activeTurn: !myTurn,
+          status: myTurn ? '等待中' : '对手回合',
+        ),
+      ),
+    ]);
   }
 }
 
-class _VictoryProgress extends StatelessWidget {
-  const _VictoryProgress({required this.store, required this.me, required this.opp});
+class _PlayerSummaryCard extends StatelessWidget {
+  const _PlayerSummaryCard({
+    super.key,
+    required this.store,
+    required this.board,
+    required this.title,
+    required this.activeTurn,
+    required this.status,
+  });
   final AppStore store;
-  final Map<String, Object?> me, opp;
+  final Map<String, Object?> board;
+  final String title;
+  final bool activeTurn;
+  final String status;
+
   @override
   Widget build(BuildContext context) {
     final cfg = store.assets?.sd.config;
+    final st = _stats(store, board);
+    final bonuses = _bonuses(store, board);
+    final tokens = _m(board['tokens']);
+    final hand = TokenColor.values.fold<int>(0, (a, c) => a + _i(tokens[c.name]));
+    final reserved = _ls(board['reserved']).length;
+    final priv = _i(board['privileges']);
     final wp = cfg?.winPrestige ?? 20;
     final wc = cfg?.winCrowns ?? 10;
-    final wm = cfg?.winMono ?? 10;
-    Widget row(String name, Map<String, Object?> b) {
-      final st = _stats(store, b);
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Row(children: [
-          SizedBox(width: 56, child: Text(name, style: CupText.tiny)),
-          Expanded(child: Text('声望 ${st.$1}/$wp', style: CupText.tiny)),
-          Expanded(child: Text('王冠 ${st.$2}/$wc', style: CupText.tiny)),
-          Expanded(child: Text('单色 ${st.$3}/$wm', style: CupText.tiny)),
-        ]),
-      );
-    }
+    final ratio = wp == 0 ? 0.0 : (st.$1 / wp).clamp(0.0, 1.0).toDouble();
+    final capStyle = PosterText.caption.copyWith(fontSize: 9, letterSpacing: 0, height: 1.1, fontWeight: FontWeight.w800);
+    final numStyle = PosterText.data.copyWith(fontSize: 9, letterSpacing: 0, height: 1);
 
-    return InkPanel(
-      color: Cup.gold.withValues(alpha: 0.18),
-      child: Column(children: [
-        row('我', me),
-        row('对手', opp),
+    return PosterCard(
+      color: activeTurn ? Poster.yellow.withValues(alpha: 0.30) : Poster.cream,
+      padding: const EdgeInsets.fromLTRB(9, 6, 9, 6),
+      radius: 12,
+      shadow: false,
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Text(title, style: const TextStyle(fontFamily: PosterText.titleFamily, fontSize: 15, height: 1, color: Poster.ink)),
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+            decoration: BoxDecoration(
+              color: activeTurn ? Poster.yellow : Poster.cream,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: Poster.ink, width: 1),
+            ),
+            child: Text(status, style: capStyle),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        Row(children: [
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const PosterIcon(icon: Icons.star_rounded, name: 'status_prestige', size: 11, color: Poster.ink),
+                const SizedBox(width: 2),
+                Text('声望 ${st.$1}/$wp', style: capStyle),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const PosterIcon(icon: Icons.workspace_premium, name: 'status_crown', size: 11, color: Poster.ink),
+                const SizedBox(width: 2),
+                Text('王冠 ${st.$2}/$wc', style: capStyle),
+              ]),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 3),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            value: ratio,
+            minHeight: 3,
+            backgroundColor: Poster.paper,
+            valueColor: AlwaysStoppedAnimation<Color>(activeTurn ? Poster.accent : Poster.blue),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Row(children: [
+          Text('奖励', style: capStyle),
+          const SizedBox(width: 3),
+          Expanded(
+            child: bonuses.isEmpty
+                ? Text('—', style: capStyle)
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      for (final c in TokenColor.values)
+                        if ((bonuses[c.name] ?? 0) > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 3),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              GemSprite(color: c.name, size: 11),
+                              Text('${bonuses[c.name]}', style: numStyle),
+                            ]),
+                          ),
+                    ]),
+                  ),
+          ),
+        ]),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            '特权 $priv/${cfg?.privileges ?? 3} · 预留 $reserved/${cfg?.reserveLimit ?? 3} · 筹码 $hand/${cfg?.handLimit ?? 10}',
+            style: capStyle,
+          ),
+        ),
       ]),
+    );
+  }
+}
+
+class _VictoryLine extends StatelessWidget {
+  const _VictoryLine({required this.store});
+  final AppStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = store.assets?.sd.config;
+    final style = PosterText.caption.copyWith(fontSize: 10, letterSpacing: 0, height: 1.2, fontWeight: FontWeight.w800);
+    Widget item(IconData icon, String name, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
+          PosterIcon(icon: icon, name: name, size: 11, color: Poster.ink),
+          const SizedBox(width: 2),
+          Text(text, style: style),
+        ]);
+    return PosterCard(
+      color: Poster.cream,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      radius: 10,
+      shadow: false,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('胜利线', style: style.copyWith(fontWeight: FontWeight.w900)),
+          const SizedBox(width: 8),
+          item(Icons.star_rounded, 'status_prestige', '声望 ${cfg?.winPrestige ?? 20}'),
+          const SizedBox(width: 8),
+          item(Icons.workspace_premium, 'status_crown', '王冠 ${cfg?.winCrowns ?? 10}'),
+          const SizedBox(width: 8),
+          Text('单色 ${cfg?.winMono ?? 10}', style: style),
+        ]),
+      ),
+    );
+  }
+}
+
+class _SdTabs extends StatelessWidget {
+  const _SdTabs({required this.page, required this.selectedCount, required this.onSelect});
+  final _SdPage page;
+  final int selectedCount;
+  final ValueChanged<_SdPage> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      Expanded(
+        child: _SdTab(
+          key: const ValueKey('sd-tab-market'),
+          label: '宝石市场',
+          selected: page == _SdPage.market,
+          onTap: () => onSelect(_SdPage.market),
+        ),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: _SdTab(
+          key: const ValueKey('sd-tab-tokens'),
+          label: '公共筹码 5×5',
+          selected: page == _SdPage.tokens,
+          badge: selectedCount > 0 ? '已选 $selectedCount' : null,
+          onTap: () => onSelect(_SdPage.tokens),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _SdTab extends StatelessWidget {
+  const _SdTab({super.key, required this.label, required this.selected, required this.onTap, this.badge});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: selected ? Poster.yellow : Poster.cream,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: Poster.ink, width: 2),
+            boxShadow: selected
+                ? const [BoxShadow(color: Poster.ink, offset: Offset(1.5, 2), blurRadius: 0)]
+                : null,
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(label, style: const TextStyle(fontFamily: PosterText.titleFamily, fontSize: 13.5, height: 1, color: Poster.ink)),
+              if (badge != null) ...[
+                const SizedBox(width: 5),
+                Container(
+                  key: const ValueKey('sd-tab-tokens-badge'),
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  decoration: BoxDecoration(color: Poster.ink, borderRadius: BorderRadius.circular(6)),
+                  child: Text(
+                    badge!,
+                    style: PosterText.caption.copyWith(
+                      fontSize: 9,
+                      letterSpacing: 0,
+                      height: 1,
+                      color: Poster.cream,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -216,104 +532,393 @@ Map<String, int> _bonuses(AppStore store, Map<String, Object?> board) {
   return out;
 }
 
+class _SdMarketPage extends StatelessWidget {
+  const _SdMarketPage({
+    required this.store,
+    required this.market,
+    required this.myBoard,
+    required this.oppBoard,
+    required this.enabled,
+    required this.showDefs,
+    required this.lastLog,
+    required this.onOpenCard,
+    required this.onOpenLog,
+  });
+  final AppStore store;
+  final Map<String, Object?> market;
+  final Map<String, Object?> myBoard;
+  final Map<String, Object?> oppBoard;
+  final bool enabled;
+  final bool showDefs;
+  final String lastLog;
+  final void Function(String cardId, String from, int level, int index) onOpenCard;
+  final VoidCallback onOpenLog;
+
+  @override
+  Widget build(BuildContext context) {
+    final decks = _l(market['deck_remaining']).map((e) => '$e').join('/');
+    return SingleChildScrollView(
+      key: const ValueKey('sd-market-page'),
+      physics: const ClampingScrollPhysics(),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Text('宝石市场', style: TextStyle(fontFamily: PosterText.titleFamily, fontSize: 16, height: 1, color: Poster.ink)),
+          const SizedBox(width: 5),
+          Text('MARKET', style: PosterText.data.copyWith(fontSize: 9, letterSpacing: 0.3, height: 1)),
+          const Spacer(),
+          if (decks.isNotEmpty)
+            Text('牌堆 $decks', style: PosterText.caption.copyWith(fontSize: 10, letterSpacing: 0, fontWeight: FontWeight.w800, height: 1)),
+        ]),
+        const SizedBox(height: 5),
+        _MarketPyramid(store: store, market: market, enabled: enabled, onOpen: onOpenCard),
+        const SizedBox(height: 6),
+        _ReserveStrip(
+          store: store,
+          myBoard: myBoard,
+          oppBoard: oppBoard,
+          onOpenReserved: (id) => onOpenCard(id, 'reserved', store.assets?.sd.cards[id]?.level ?? 1, 0),
+        ),
+        const SizedBox(height: 4),
+        _LogStrip(lastLog: lastLog, onTap: onOpenLog),
+        if (!showDefs)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Center(child: EmptyHint('数据未加载')),
+          ),
+      ]),
+    );
+  }
+}
+
 class _MarketPyramid extends StatelessWidget {
-  const _MarketPyramid({required this.store, required this.market, required this.enabled});
+  const _MarketPyramid({required this.store, required this.market, required this.enabled, required this.onOpen});
   final AppStore store;
   final Map<String, Object?> market;
   final bool enabled;
+  final void Function(String cardId, String from, int level, int index) onOpen;
+
   @override
   Widget build(BuildContext context) {
     final rows = _l(market['rows']).map(_l).toList();
-    return Column(children: [
-      for (var lv = 0; lv < rows.length; lv++)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(children: [
-            SizedBox(width: 28, child: Text('L${lv + 1}', style: CupText.tiny)),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  for (var idx = 0; idx < rows[lv].length; idx++)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: rows[lv][idx] == null
-                          ? _emptySlot()
-                          : _CardTile(
-                              store: store,
-                              cardId: '${rows[lv][idx]}',
-                              enabled: enabled,
-                              onTap: enabled
-                                  ? () => _showCard(context, store, '${rows[lv][idx]}', 'row', lv + 1, idx)
-                                  : null,
-                            ),
-                    ),
-                ]),
-              ),
-            ),
-          ]),
-        ),
-    ]);
+    if (rows.isEmpty) return const SizedBox.shrink();
+    var maxCols = 0;
+    for (final r in rows) {
+      if (r.length > maxCols) maxCols = r.length;
+    }
+    return LayoutBuilder(builder: (context, constraints) {
+      const gap = 4.0;
+      final w = ((constraints.maxWidth - gap * (maxCols - 1)) / maxCols).clamp(44.0, 72.0).toDouble();
+      final h = w * 101 / 72;
+      return Column(children: [
+        for (var lv = 0; lv < rows.length; lv++)
+          Padding(
+            padding: EdgeInsets.only(bottom: lv == rows.length - 1 ? 0 : 3),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var idx = 0; idx < rows[lv].length; idx++) ...[
+                if (idx > 0) const SizedBox(width: gap),
+                rows[lv][idx] == null
+                    ? _emptySlot(w, h)
+                    : _CardTile(
+                        key: ValueKey('sd-market-card-${rows[lv][idx]}'),
+                        store: store,
+                        cardId: '${rows[lv][idx]}',
+                        enabled: enabled,
+                        width: w,
+                        height: h,
+                        compact: w < 68,
+                        onTap: enabled ? () => onOpen('${rows[lv][idx]}', 'row', lv + 1, idx) : null,
+                      ),
+              ],
+            ]),
+          ),
+      ]);
+    });
   }
 
-  Widget _emptySlot() => Container(
-        width: 72,
-        height: 96,
+  Widget _emptySlot(double w, double h) => Container(
+        width: w,
+        height: h,
         decoration: BoxDecoration(
-          color: Cup.paperDark,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Cup.ink, width: 2),
+          color: Poster.paper,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Poster.ink.withValues(alpha: 0.35), width: 1.6),
         ),
-        child: const Icon(Icons.hourglass_empty, color: Cup.inkSoft),
+        child: const PosterIcon(icon: Icons.hourglass_empty, name: 'wait', color: Poster.cap, size: 20),
       );
 }
 
-class _CardTile extends StatelessWidget {
-  const _CardTile({required this.store, required this.cardId, this.enabled = false, this.onTap, this.compact = false});
+class _ReserveStrip extends StatelessWidget {
+  const _ReserveStrip({required this.store, required this.myBoard, required this.oppBoard, required this.onOpenReserved});
   final AppStore store;
-  final String cardId;
-  final bool enabled, compact;
-  final VoidCallback? onTap;
+  final Map<String, Object?> myBoard;
+  final Map<String, Object?> oppBoard;
+  final ValueChanged<String> onOpenReserved;
+
   @override
   Widget build(BuildContext context) {
-    final c = store.assets?.sd.cards[cardId];
-    if (c == null) return const SizedBox(width: 72, height: 96);
-    final bonusColor = c.bonus == null ? Cup.paperDark : (Cup.gemColor[c.bonus!.name] ?? Cup.paperDark);
-    return InkWell(
-      onTap: onTap,
+    final cfg = store.assets?.sd.config;
+    final limit = cfg?.reserveLimit ?? 3;
+    final myReserved = _ls(myBoard['reserved']);
+    final oppCount = _ls(oppBoard['reserved']).length;
+    final labelStyle = PosterText.caption.copyWith(fontSize: 9.2, letterSpacing: 0, height: 1, fontWeight: FontWeight.w800);
+    Widget holder(Widget child) => Container(
+          height: 42,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: Poster.cream,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: Poster.ink, width: 1.5),
+          ),
+          child: child,
+        );
+    return Row(children: [
+      Expanded(
+        child: holder(Row(children: [
+          Expanded(
+            flex: 5,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text('我的预留 ${myReserved.length}/$limit', style: labelStyle),
+            ),
+          ),
+          const SizedBox(width: 3),
+          Expanded(
+            flex: 4,
+            child: myReserved.isEmpty
+                ? Text('无', style: labelStyle.copyWith(fontSize: 9))
+                : Row(children: [
+                    for (final id in myReserved.take(3))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 2),
+                        child: GestureDetector(
+                          key: ValueKey('sd-reserved-$id'),
+                          onTap: () => onOpenReserved(id),
+                          child: SdCardArt(
+                            cardId: id,
+                            level: store.assets?.sd.cards[id]?.level ?? 1,
+                            width: 18,
+                            height: 25,
+                          ),
+                        ),
+                      ),
+                  ]),
+          ),
+        ])),
+      ),
+      const SizedBox(width: 6),
+      Expanded(
+        child: holder(Row(children: [
+          Expanded(
+            flex: 5,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text('对手预留 $oppCount/$limit', style: labelStyle),
+            ),
+          ),
+          const SizedBox(width: 3),
+          Expanded(
+            flex: 4,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(oppCount == 0 ? '无' : '隐藏', style: labelStyle.copyWith(fontSize: 9)),
+            ),
+          ),
+        ])),
+      ),
+    ]);
+  }
+}
+
+class _LogStrip extends StatelessWidget {
+  const _LogStrip({required this.lastLog, required this.onTap});
+  final String lastLog;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = PosterText.caption.copyWith(fontSize: 10, letterSpacing: 0, height: 1.2);
+    return GestureDetector(
+      onTap: lastLog.isEmpty ? null : onTap,
+      behavior: HitTestBehavior.opaque,
       child: Container(
-        width: compact ? 60 : 72,
-        height: compact ? 84 : 96,
-        padding: const EdgeInsets.all(4),
+        key: const ValueKey('sd-log-strip'),
+        height: 25,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
-          color: Cup.cream,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: enabled ? Cup.cherry : Cup.ink, width: enabled ? 3 : 2),
+          color: Poster.cream,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Poster.ink, width: 1.4),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(width: 12, height: 12, decoration: BoxDecoration(color: bonusColor, shape: BoxShape.circle, border: Border.all(color: Cup.ink))),
-            const Spacer(),
-            if (c.prestige > 0) Text('${c.prestige}', style: CupText.tiny),
-            if (c.crowns > 0) Text('♛${c.crowns}', style: CupText.tiny),
-          ]),
-          const Spacer(),
-          Wrap(spacing: 2, runSpacing: 2, children: [
-            for (final e in c.cost.entries)
-              if (e.value > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(color: Cup.gemColor[e.key.name] ?? Cup.paperDark, borderRadius: BorderRadius.circular(4), border: Border.all(color: Cup.ink, width: 0.5)),
-                  child: Text('${e.value}', style: CupText.tiny.copyWith(fontSize: 9)),
-                ),
-          ]),
-          if (c.ability != SdAbility.none)
-            Icon(_abilityIcon(c.ability), size: 12, color: Cup.grape),
+        child: Row(children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            decoration: BoxDecoration(color: Poster.ink, borderRadius: BorderRadius.circular(5)),
+            child: Text('上一步', style: style.copyWith(fontSize: 9, height: 1, color: Poster.cream, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(lastLog.isEmpty ? '暂无记录' : lastLog, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+          ),
         ]),
       ),
     );
   }
 }
+
+class _CardTile extends StatelessWidget {
+  const _CardTile({
+    super.key,
+    required this.store,
+    required this.cardId,
+    this.enabled = false,
+    this.onTap,
+    this.compact = false,
+    this.width,
+    this.height,
+  });
+  final AppStore store;
+  final String cardId;
+  final bool enabled, compact;
+  final double? width, height;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final c = store.assets?.sd.cards[cardId];
+    if (c == null) return SizedBox(width: width ?? 72, height: height ?? 101);
+    final w = width ?? (compact ? 60.0 : 72.0);
+    final h = height ?? (compact ? 84.0 : 101.0);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: w,
+        height: h,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: Poster.cream,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: enabled ? Poster.accent : Poster.ink, width: enabled ? 3 : 2),
+          boxShadow: compact
+              ? null
+              : const [
+                  BoxShadow(color: Poster.ink, offset: Offset(2, 2), blurRadius: 0),
+                ],
+        ),
+        child: Stack(fit: StackFit.expand, children: [
+          SdCardArt(
+            cardId: cardId,
+            level: c.level,
+            bonusColor: c.bonus?.name,
+            width: w,
+            height: h,
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: Container(
+              color: Poster.cream.withValues(alpha: 0.92),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 2.5 : 3.5, vertical: compact ? 2 : 2.5),
+              child: Row(children: [
+                if (c.ability != SdAbility.none) ...[
+                  Container(
+                    key: ValueKey('sd-card-ability-$cardId'),
+                    width: compact ? 12 : 14,
+                    height: compact ? 12 : 14,
+                    decoration: BoxDecoration(
+                      color: Poster.cream,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Poster.ink, width: 1),
+                    ),
+                    child: PosterIcon(
+                      icon: _abilityIcon(c.ability),
+                      name: 'sd_${_abilityAsset(c.ability)}',
+                      size: compact ? 8 : 10,
+                      color: Poster.blueDeep,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                ],
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        key: ValueKey('sd-card-badges-$cardId'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (c.bonus != null)
+                            for (var k = 0; k < c.bonusCount; k++)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 1),
+                                child: KeyedSubtree(
+                                  key: ValueKey('sd-bonus-$cardId-$k'),
+                                  child: GemSprite(color: c.bonus!.name, size: compact ? 8 : 10),
+                                ),
+                              ),
+                          if (c.prestige > 0) ...[
+                            PosterIcon(icon: Icons.star_rounded, name: 'status_prestige', size: compact ? 9 : 11, color: Poster.ink),
+                            Text('${c.prestige}',
+                                style: PosterText.data.copyWith(fontSize: compact ? 8.5 : 9.5, letterSpacing: 0, height: 1)),
+                          ],
+                          if (c.crowns > 0) ...[
+                            if (c.prestige > 0) const SizedBox(width: 1),
+                            PosterIcon(icon: Icons.workspace_premium, name: 'status_crown', size: compact ? 9 : 11, color: Poster.ink),
+                            Text('${c.crowns}',
+                                style: PosterText.data.copyWith(fontSize: compact ? 8.5 : 9.5, letterSpacing: 0, height: 1)),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              color: Poster.cream.withValues(alpha: 0.9),
+              padding: EdgeInsets.all(compact ? 2 : 3),
+              child: Wrap(spacing: 1.5, runSpacing: 1.5, children: [
+                for (final e in c.cost.entries)
+                  if (e.value > 0)
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: compact ? 1.5 : 2.5),
+                      decoration: BoxDecoration(
+                        color: Color.alphaBlend(_gemColor(e.key.name).withValues(alpha: 0.28), Poster.cream),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: Poster.ink, width: 0.5),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        GemSprite(color: e.key.name, size: compact ? 9 : 10),
+                        Text('${e.value}',
+                            style: PosterText.caption.copyWith(
+                                fontSize: compact ? 10 : 11, letterSpacing: 0, height: 1)),
+                      ]),
+                    ),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+String _abilityAsset(SdAbility a) => switch (a) {
+      SdAbility.extraTurn => 'extra_turn',
+      SdAbility.joker => 'joker',
+      SdAbility.gainToken => 'gain_token',
+      SdAbility.gainPrivilege => 'gain_privilege',
+      SdAbility.stealToken => 'steal_token',
+      SdAbility.none => 'none',
+    };
 
 IconData _abilityIcon(SdAbility a) => switch (a) {
       SdAbility.extraTurn => Icons.refresh,
@@ -332,46 +937,124 @@ void _showCard(BuildContext context, AppStore store, String cardId, String from,
   final me = boards[store.mySeat];
   showModalBottomSheet<void>(
     context: context,
-    backgroundColor: Cup.cream,
-    builder: (ctx) => Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(c.nameZh.isEmpty ? cardId : c.nameZh, style: CupText.title),
-        Text('L${c.level} · 声望 ${c.prestige} · 王冠 ${c.crowns}', style: CupText.body),
-        if (c.bonus != null)
-          Text('折扣：${Cup.gemName[c.bonus!.name]}×${c.bonusCount}', style: CupText.body),
-        Text('费用：${c.cost.entries.map((e) => '${Cup.gemName[e.key.name]}×${e.value}').join('，')}', style: CupText.body),
-        if (c.ability != SdAbility.none)
-          Text('能力：${_abilityIconLabel(c.ability)}', style: CupText.body),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: CartoonButton(
-              label: '购买',
-              color: Cup.cherry,
-              onPressed: () {
-                Navigator.pop(ctx);
-                _doBuy(context, store, me, c, from);
-              },
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: PosterCard(
+          padding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Center(
+                child: SdCardArt(
+                  cardId: cardId,
+                  level: c.level,
+                  bonusColor: c.bonus?.name,
+                  width: 168,
+                  height: 235,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(c.nameZh.isEmpty ? cardId : c.nameZh,
+                  style: PosterText.cardTitle.copyWith(fontSize: 20)),
+              const SizedBox(height: 2),
+              Text('L${c.level} · 声望 ${c.prestige} · 王冠 ${c.crowns}',
+                  style: PosterText.body.copyWith(color: Poster.cap)),
+              const SizedBox(height: 8),
+              if (c.bonus != null) ...[
+                Row(children: [
+                  Text('折扣：${_gemName(c.bonus!.name)}×${c.bonusCount}',
+                      style: PosterText.body),
+                  const SizedBox(width: 6),
+                  GemSprite(color: c.bonus!.name, size: 18),
+                ]),
+                const SizedBox(height: 4),
+              ],
+              if (c.isJoker) ...[
+                const Text('百搭：购买后叠放在一张带奖励的卡上，视作该色奖励；这张牌本身没有折扣。',
+                    style: PosterText.body),
+                const SizedBox(height: 4),
+              ],
+              Text('费用：${c.cost.entries.map((e) => '${_gemName(e.key.name)}×${e.value}').join('，')}',
+                  style: PosterText.body),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final e in c.cost.entries)
+                  if (e.value > 0)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      GemSprite(color: e.key.name, size: 18),
+                      const SizedBox(width: 2),
+                      Text('×${e.value}', style: PosterText.body),
+                    ]),
+              ]),
+              if (c.ability != SdAbility.none) ...[
+                const SizedBox(height: 6),
+                Text('能力：${_abilityIconLabel(c.ability)}', style: PosterText.body),
+              ],
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(
+                  child: PosterButton(
+                    label: '购买',
+                    background: Poster.accent,
+                    foreground: Poster.cream,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _doBuy(context, store, me, c, from);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: PosterButton(
+                    label: '预留',
+                    background: Poster.yellow,
+                    foreground: Poster.ink,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      if (from == 'row') {
+                        store.act('reserve', {'source': 'row', 'level': level, 'index': index});
+                      } else {
+                        store.act('reserve', {'source': 'deck', 'level': level});
+                      }
+                    },
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void _showLogSheet(BuildContext context, List<String> logs) {
+  if (logs.isEmpty) return;
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: PosterCard(
+          padding: const EdgeInsets.all(14),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.6),
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('完整日志', style: PosterText.cardTitle.copyWith(fontSize: 17)),
+                const SizedBox(height: 8),
+                for (final line in logs.reversed)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Text('· $line', style: PosterText.caption.copyWith(fontSize: 12, letterSpacing: 0.2, height: 1.5)),
+                  ),
+              ]),
             ),
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: CartoonButton(
-              label: '预留',
-              color: Cup.teal,
-              onPressed: () {
-                Navigator.pop(ctx);
-                if (from == 'row') {
-                  store.act('reserve', {'source': 'row', 'level': level, 'index': index});
-                } else {
-                  store.act('reserve', {'source': 'deck', 'level': level});
-                }
-              },
-            ),
-          ),
-        ]),
-      ]),
+        ),
+      ),
     ),
   );
 }
@@ -415,20 +1098,35 @@ void _doBuy(BuildContext context, AppStore store, Map<String, Object?> me, SdCar
     }
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Cup.cream,
-        title: const Text('选择百搭叠放卡', style: CupText.head),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView(children: [
-            for (final h in hosts)
-              ListTile(
-                title: Text(store.assets?.sd.cards[h]?.nameZh ?? h, style: CupText.body),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  store.act('buy', {'card_id': c.id, 'from': from, 'payment': payment, 'joker_host': h});
-                },
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: PosterCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('选择百搭叠放卡', style: PosterText.cardTitle.copyWith(fontSize: 18)),
+            const SizedBox(height: 10),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(children: [
+                  for (final h in hosts)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: PosterButton(
+                        label: store.assets?.sd.cards[h]?.nameZh ?? h,
+                        height: 44,
+                        fontSize: 14,
+                        background: Poster.cream,
+                        foreground: Poster.ink,
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          store.act('buy', {'card_id': c.id, 'from': from, 'payment': payment, 'joker_host': h});
+                        },
+                      ),
+                    ),
+                ]),
               ),
+            ),
           ]),
         ),
       ),
@@ -439,36 +1137,145 @@ void _doBuy(BuildContext context, AppStore store, Map<String, Object?> me, SdCar
   }
 }
 
+class _SdTokensPage extends StatelessWidget {
+  const _SdTokensPage({required this.market, required this.selPos, required this.enabled, required this.onToggle});
+  final Map<String, Object?> market;
+  final Set<int> selPos;
+  final bool enabled;
+  final void Function(int) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final board = _l(market['board']);
+    final filled = board.where((e) => e != null).length;
+    return LayoutBuilder(builder: (context, cons) {
+      const pad = 10.0, gap = 5.0;
+      final maxWidth = cons.maxWidth - pad * 2;
+      final maxHeight = cons.maxHeight - 22 - 4 - 20 - 8 - 40 - 6;
+      final side = [maxWidth, maxHeight].reduce((a, b) => a < b ? a : b);
+      final cell = ((side - gap * 4) / 5).clamp(34.0, 58.0).toDouble();
+      return SingleChildScrollView(
+        key: const ValueKey('sd-tokens-page'),
+        physics: const ClampingScrollPhysics(),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Text('公共筹码 5×5', style: TextStyle(fontFamily: PosterText.titleFamily, fontSize: 16, height: 1, color: Poster.ink)),
+            const Spacer(),
+            Text('盘面 $filled / 共 25 枚',
+                style: PosterText.caption.copyWith(fontSize: 10, letterSpacing: 0, fontWeight: FontWeight.w800, height: 1)),
+          ]),
+          const SizedBox(height: 4),
+          PosterCard(
+            key: const ValueKey('sd-token-board-card'),
+            color: Poster.cream,
+            padding: const EdgeInsets.all(pad),
+            child: Column(children: [
+              Center(
+                child: _TokenBoard(market: market, selPos: selPos, enabled: enabled, onTap: onToggle, cell: cell),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '拿 1–3 颗连续直线（横 / 竖 / 斜，可混色）\n空格或黄金打断；3 同色或 2 珍珠 → 对手 +1 特权',
+                key: const ValueKey('sd-token-rules'),
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: PosterText.caption.copyWith(fontSize: 9.5, letterSpacing: 0.1, height: 1.35),
+              ),
+            ]),
+          ),
+        ]),
+      );
+    });
+  }
+}
+
 class _TokenBoard extends StatelessWidget {
-  const _TokenBoard({required this.market, required this.selPos, required this.enabled, required this.onTap});
+  const _TokenBoard({
+    required this.market,
+    required this.selPos,
+    required this.enabled,
+    required this.onTap,
+    required this.cell,
+  });
   final Map<String, Object?> market;
   final Set<int> selPos;
   final bool enabled;
   final void Function(int) onTap;
+  final double cell;
+
   @override
   Widget build(BuildContext context) {
     final board = _l(market['board']);
-    return InkPanel(
-      color: Cup.cream,
+    final order = <int, int>{};
+    var n = 0;
+    for (final i in selPos) {
+      order[i] = ++n;
+    }
+    const gap = 5.0;
+    final side = cell * 5 + gap * 4;
+    return SizedBox(
+      width: side,
+      height: side,
       child: GridView.builder(
-        shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, mainAxisSpacing: 4, crossAxisSpacing: 4),
-        itemCount: board.length,
+        padding: EdgeInsets.zero,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 5,
+          mainAxisSpacing: gap,
+          crossAxisSpacing: gap,
+        ),
+        itemCount: 25,
         itemBuilder: (_, i) {
-          final color = board[i] as String?;
-          final sel = selPos.contains(i);
+          final color = i < board.length && board[i] is String ? board[i] as String : null;
+          final selectable = color != null && color != 'gold';
+          final sel = order.containsKey(i);
+          final gem = color == null ? null : _gemColor(color);
           return GestureDetector(
-            onTap: enabled && color != null ? () => onTap(i) : null,
-            child: Container(
-              decoration: BoxDecoration(
-                color: color == null ? Cup.paperDark : (Cup.gemColor[color] ?? Cup.paperDark),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: sel ? Cup.cherry : Cup.ink, width: sel ? 3 : 1.5),
+            key: ValueKey('sd-token-$i'),
+            behavior: HitTestBehavior.opaque,
+            onTap: enabled && selectable ? () => onTap(i) : null,
+            child: Opacity(
+              opacity: enabled ? 1 : 0.7,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: gem == null ? Poster.paper : Color.alphaBlend(gem.withValues(alpha: 0.26), Poster.cream),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: sel ? Poster.accent : Poster.ink.withValues(alpha: selectable ? 0.9 : 0.35),
+                    width: sel ? 2.5 : 1.4,
+                  ),
+                ),
+                child: Stack(children: [
+                  if (color != null)
+                    Center(
+                      child: Opacity(
+                        opacity: selectable || color == 'gold' ? 1 : 0.45,
+                        child: GemSprite(color: color, size: cell * 0.62),
+                      ),
+                    ),
+                  if (sel)
+                    Positioned(
+                      left: 2,
+                      top: 2,
+                      child: Container(
+                        width: 15,
+                        height: 15,
+                        decoration: BoxDecoration(
+                          color: Poster.accent,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Poster.cream, width: 1),
+                        ),
+                        child: Center(
+                          child: Text(
+                            '${order[i]}',
+                            style: PosterText.data.copyWith(fontSize: 9, height: 1, color: Poster.cream, letterSpacing: 0),
+                          ),
+                        ),
+                      ),
+                    ),
+                ]),
               ),
-              child: color == null
-                  ? null
-                  : Center(child: Text(Cup.gemName[color]?.substring(0, 1) ?? '', style: CupText.tiny)),
             ),
           );
         },
@@ -477,29 +1284,92 @@ class _TokenBoard extends StatelessWidget {
   }
 }
 
-class _MandatoryHint extends StatelessWidget {
-  const _MandatoryHint({required this.selPos, required this.onTake, required this.onClear});
-  final Set<int> selPos;
-  final VoidCallback onTake, onClear;
+class _SdNormalTray extends StatelessWidget {
+  const _SdNormalTray({
+    required this.page,
+    required this.myTurn,
+    required this.canAct,
+    required this.selectedColors,
+    required this.onClear,
+    required this.onTake,
+  });
+  final _SdPage page;
+  final bool myTurn;
+  final bool canAct;
+  final List<String> selectedColors;
+  final VoidCallback onClear;
+  final VoidCallback onTake;
+
   @override
-  Widget build(BuildContext context) => InkPanel(
-        color: Cup.teal.withValues(alpha: 0.2),
-        child: Column(children: [
-          const Text('拿筹码（点选盘面）/ 点卡购买或预留', style: CupText.body),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-              child: CartoonButton(
-                label: '拿取 ${selPos.length} 颗',
-                color: selPos.isEmpty ? Cup.cream : Cup.cherry,
-                onPressed: selPos.isEmpty ? null : onTake,
-              ),
-            ),
-            const SizedBox(width: 8),
-            CartoonButton(label: '清空', small: true, color: Cup.cream, onPressed: onClear),
-          ]),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    Widget holder(Widget child) => PosterCard(
+          color: Poster.cream,
+          padding: const EdgeInsets.all(10),
+          radius: 12,
+          shadow: false,
+          child: child,
+        );
+    final hintStyle = PosterText.caption.copyWith(fontSize: 10, letterSpacing: 0, height: 1.25, fontWeight: FontWeight.w700);
+    if (!myTurn) {
+      return holder(Row(children: [
+        const Icon(Icons.hourglass_top_rounded, size: 16, color: Poster.cap),
+        const SizedBox(width: 6),
+        Expanded(child: Text('等待对手行动…', style: hintStyle, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      ]));
+    }
+    if (page == _SdPage.market) {
+      return holder(Row(children: [
+        const Icon(Icons.touch_app_outlined, size: 16, color: Poster.cap),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            canAct ? '点市场卡购买/预留，或切页拿筹码' : '等待当前步骤完成…',
+            style: hintStyle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ]));
+    }
+    if (!canAct) {
+      return holder(Row(children: [
+        const Icon(Icons.hourglass_top_rounded, size: 16, color: Poster.cap),
+        const SizedBox(width: 6),
+        Expanded(child: Text('等待当前步骤完成…', style: hintStyle, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      ]));
+    }
+    return holder(Row(children: [
+      Expanded(
+        child: selectedColors.isEmpty
+            ? Text('点选公共筹码盘，最多 3 颗', style: hintStyle, maxLines: 1, overflow: TextOverflow.ellipsis)
+            : Row(children: [
+                Text('已选 ${selectedColors.length} 颗', style: hintStyle.copyWith(fontSize: 11, fontWeight: FontWeight.w900)),
+                const SizedBox(width: 5),
+                for (final c in selectedColors.take(3))
+                  Padding(
+                    padding: const EdgeInsets.only(right: 2),
+                    child: GemSprite(color: c, size: 16),
+                  ),
+              ]),
+      ),
+      if (selectedColors.isNotEmpty) ...[
+        PosterMiniButton(label: '清空', onTap: onClear),
+        const SizedBox(width: 6),
+      ],
+      SizedBox(
+        width: 106,
+        child: PosterButton(
+          label: '拿取 ${selectedColors.length} 颗',
+          background: Poster.yellow,
+          foreground: Poster.ink,
+          height: 44,
+          fontSize: 14,
+          enabled: selectedColors.isNotEmpty,
+          onTap: selectedColors.isEmpty ? null : onTake,
+        ),
+      ),
+    ]));
+  }
 }
 
 class _PrivilegeStep extends StatelessWidget {
@@ -509,22 +1379,28 @@ class _PrivilegeStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final priv = _i(me['privileges']);
-    return InkPanel(
-      color: Cup.grape.withValues(alpha: 0.2),
-      child: Column(children: [
-        Text('特权卷：$priv（可拿 1 颗非黄金筹码）', style: CupText.body),
-        const SizedBox(height: 8),
-        Wrap(spacing: 6, runSpacing: 6, children: [
+    return PosterCard(
+      color: Poster.blue.withValues(alpha: 0.12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const PosterIcon(icon: Icons.receipt_long_outlined, name: 'status_scroll', size: 18, color: Poster.ink),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text('特权卷：$priv（可拿 1 颗非黄金筹码）',
+                style: PosterText.body.copyWith(fontWeight: FontWeight.w800)),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
           for (final col in [...gemColors, TokenColor.pearl])
-            CartoonButton(
-              label: Cup.gemName[col.name] ?? col.name,
-              small: true,
-              color: Cup.gemColor[col.name] ?? Cup.cream,
-              onPressed: priv > 0 ? () => store.act('use_privilege', {'colors': [col.name]}) : null,
+            PosterMiniButton(
+              label: _gemName(col.name),
+              enabled: priv > 0,
+              onTap: priv > 0 ? () => store.act('use_privilege', {'colors': [col.name]}) : null,
             ),
         ]),
-        const SizedBox(height: 8),
-        CartoonButton(label: '跳过', small: true, color: Cup.cream, onPressed: () => store.act('skip_privilege')),
+        const SizedBox(height: 10),
+        PosterMiniButton(label: '跳过', onTap: () => store.act('skip_privilege')),
       ]),
     );
   }
@@ -534,12 +1410,26 @@ class _RefillStep extends StatelessWidget {
   const _RefillStep({required this.store});
   final AppStore store;
   @override
-  Widget build(BuildContext context) => InkPanel(
-        color: Cup.sky.withValues(alpha: 0.2),
+  Widget build(BuildContext context) => PosterCard(
+        color: Poster.blue.withValues(alpha: 0.10),
         child: Row(children: [
-          Expanded(child: CartoonButton(label: '补充市场', color: Cup.teal, onPressed: () => store.act('refill'))),
-          const SizedBox(width: 8),
-          Expanded(child: CartoonButton(label: '跳过', color: Cup.cream, onPressed: () => store.act('skip_refill'))),
+          Expanded(
+            child: PosterButton(
+              label: '补充市场',
+              background: Poster.yellow,
+              foreground: Poster.ink,
+              onTap: () => store.act('refill'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: PosterButton(
+              label: '跳过',
+              background: Poster.cream,
+              foreground: Poster.ink,
+              onTap: () => store.act('skip_refill'),
+            ),
+          ),
         ]),
       );
 }
@@ -556,35 +1446,47 @@ class _PendingPanel extends StatelessWidget {
     switch (type) {
       case 'steal_pick':
         final oppTokens = _m(opp['tokens']);
-        final cols = TokenColor.values.where((c) => c != TokenColor.gold && _i(oppTokens[c.name]) > 0).toList();
-        return InkPanel(
-          color: Cup.cherry.withValues(alpha: 0.15),
-          child: Column(children: [
-            const Text('偷取对手 1 颗筹码', style: CupText.head),
-            const SizedBox(height: 8),
-            Wrap(spacing: 6, runSpacing: 6, children: [
+        final cols = TokenColor.values
+            .where((c) => c != TokenColor.gold && _i(oppTokens[c.name]) > 0)
+            .toList();
+        return PosterCard(
+          color: Poster.accent.withValues(alpha: 0.10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('偷取对手 1 颗筹码', style: PosterText.cardTitle.copyWith(fontSize: 16)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
               for (final c in cols)
-                CartoonButton(label: Cup.gemName[c.name] ?? c.name, small: true, color: Cup.gemColor[c.name] ?? Cup.cream, onPressed: () => store.act('steal_pick', {'color': c.name})),
+                PosterMiniButton(
+                  label: _gemName(c.name),
+                  onTap: () => store.act('steal_pick', {'color': c.name}),
+                ),
             ]),
           ]),
         );
       case 'royal_pick':
         final avail = _ls(v['royal_available']);
-        return InkPanel(
-          color: Cup.gold.withValues(alpha: 0.25),
-          child: Column(children: [
-            const Text('选择皇室卡', style: CupText.head),
-            const SizedBox(height: 8),
+        return PosterCard(
+          color: Poster.yellow.withValues(alpha: 0.25),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('选择皇室卡', style: PosterText.cardTitle.copyWith(fontSize: 16)),
+            const SizedBox(height: 10),
             for (final id in avail)
               Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: CartoonButton(
-                  label: store.assets?.sd.royals[id]?.abilityTextZh ?? id,
-                  small: true,
-                  color: Cup.gold,
-                  expand: true,
-                  onPressed: () => store.act('royal_pick', {'royal_id': id}),
-                ),
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(children: [
+                  SdCardArt(cardId: id, level: 0, width: 40, height: 56),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: PosterButton(
+                      label: store.assets?.sd.royals[id]?.abilityTextZh ?? id,
+                      height: 44,
+                      fontSize: 14,
+                      background: Poster.cream,
+                      foreground: Poster.ink,
+                      onTap: () => store.act('royal_pick', {'royal_id': id}),
+                    ),
+                  ),
+                ]),
               ),
           ]),
         );
@@ -593,26 +1495,35 @@ class _PendingPanel extends StatelessWidget {
         final total = TokenColor.values.fold<int>(0, (a, c) => a + _i(tokens[c.name]));
         final excess = total - (store.assets?.sd.config.handLimit ?? 10);
         final chosen = discard.values.fold<int>(0, (a, b) => a + b);
-        return InkPanel(
-          color: Cup.mustard.withValues(alpha: 0.25),
-          child: Column(children: [
-            Text('弃筹码至 10 颗（需弃 $excess，已选 $chosen）', style: CupText.head),
-            const SizedBox(height: 8),
+        return PosterCard(
+          color: Poster.yellow.withValues(alpha: 0.20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('弃筹码至 10 颗（需弃 $excess，已选 $chosen）',
+                style: PosterText.body.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
             for (final c in TokenColor.values)
               if (_i(tokens[c.name]) > 0)
                 Row(children: [
-                  Expanded(child: Text('${Cup.gemName[c.name]}（有 ${_i(tokens[c.name])}）', style: CupText.body)),
+                  Expanded(
+                    child: Text('${_gemName(c.name)}（有 ${_i(tokens[c.name])}）',
+                        style: PosterText.body.copyWith(fontSize: 13)),
+                  ),
                   IconButton(
-                    icon: const Icon(Icons.remove_circle_outline),
+                    icon: const PosterIcon(icon: Icons.remove_circle_outline, color: Poster.ink),
                     onPressed: () {
                       final cur = discard[c.name] ?? 0;
                       if (cur > 0) discard[c.name] = cur - 1;
                       onDiscardChange();
                     },
                   ),
-                  Text('${discard[c.name] ?? 0}', style: CupText.body),
+                  SizedBox(
+                    width: 22,
+                    child: Text('${discard[c.name] ?? 0}',
+                        textAlign: TextAlign.center,
+                        style: PosterText.data.copyWith(letterSpacing: 0)),
+                  ),
                   IconButton(
-                    icon: const Icon(Icons.add_circle_outline),
+                    icon: const PosterIcon(icon: Icons.add_circle_outline, color: Poster.ink),
                     onPressed: () {
                       final cur = discard[c.name] ?? 0;
                       if (cur < _i(tokens[c.name])) discard[c.name] = cur + 1;
@@ -621,13 +1532,19 @@ class _PendingPanel extends StatelessWidget {
                   ),
                 ]),
             const SizedBox(height: 8),
-            CartoonButton(
+            PosterButton(
               label: '确认弃牌',
-              color: chosen == excess ? Cup.cherry : Cup.cream,
-              expand: true,
-              onPressed: chosen == excess
+              background: Poster.yellow,
+              foreground: Poster.ink,
+              enabled: chosen == excess,
+              onTap: chosen == excess
                   ? () {
-                      store.act('discard', {'tokens': {for (final e in discard.entries) if (e.value > 0) e.key: e.value}});
+                      store.act('discard', {
+                        'tokens': {
+                          for (final e in discard.entries)
+                            if (e.value > 0) e.key: e.value
+                        }
+                      });
                       discard.clear();
                     }
                   : null,
@@ -635,60 +1552,8 @@ class _PendingPanel extends StatelessWidget {
           ]),
         );
       default:
-        return EmptyHint('待决：$type', icon: Icons.help);
+        return PosterCard(child: EmptyHint('待决：$type', icon: Icons.help_outline));
     }
-  }
-}
-
-class _PlayerPanel extends StatelessWidget {
-  const _PlayerPanel({required this.store, required this.board, required this.title, required this.mine});
-  final AppStore store;
-  final Map<String, Object?> board;
-  final String title;
-  final bool mine;
-  @override
-  Widget build(BuildContext context) {
-    final tokens = _m(board['tokens']);
-    final bonuses = _bonuses(store, board);
-    final cards = _ls(board['cards']);
-    final reserved = _ls(board['reserved']);
-    final hidden = reserved.contains('hidden');
-    final priv = _i(board['privileges']);
-    final royals = _ls(board['royals']);
-    return InkPanel(
-      color: (mine ? Cup.teal : Cup.sky).withValues(alpha: 0.15),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text(title, style: CupText.head)),
-          StatusPill('特权 $priv', color: Cup.grape),
-          const SizedBox(width: 6),
-          StatusPill('皇室 ${royals.length}', color: Cup.gold),
-        ]),
-        const SizedBox(height: 6),
-        Wrap(spacing: 4, runSpacing: 4, children: [
-          for (final c in TokenColor.values)
-            if (_i(tokens[c.name]) > 0)
-              TokenChip(color: c.name, count: _i(tokens[c.name]), size: 26),
-        ]),
-        const SizedBox(height: 6),
-        Text('折扣：${bonuses.entries.map((e) => '${Cup.gemName[e.key]}×${e.value}').join(' ')}', style: CupText.tiny),
-        Text('已购 ${cards.length} 张', style: CupText.tiny),
-        const SizedBox(height: 6),
-        if (mine && reserved.isNotEmpty)
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final id in reserved)
-              _CardTile(
-                store: store,
-                cardId: id,
-                compact: true,
-                enabled: true,
-                onTap: () => _showCard(context, store, id, 'reserved', store.assets?.sd.cards[id]?.level ?? 1, 0),
-              ),
-          ])
-        else if (!mine)
-          Text('预留：${hidden ? '隐藏' : reserved.length} 张', style: CupText.tiny),
-      ]),
-    );
   }
 }
 
@@ -718,46 +1583,72 @@ class SdResultPage extends StatelessWidget {
     final boards = _l(state['boards']).map(_m).toList();
     return GameScaffold(
       title: '终局 · 璀璨宝石对决',
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        InkPanel(
-          color: Cup.gold.withValues(alpha: 0.35),
+      backgroundAsset: 'result',
+      body: ListView(padding: _listPad(context), children: [
+        PosterCard(
+          color: Poster.yellow.withValues(alpha: 0.35),
           child: Column(children: [
-            const Icon(Icons.emoji_events, size: 48, color: Cup.cherry),
+            const ArtSlot(
+              assetId: 'icons/chip_gold',
+              size: 52,
+              label: '冠军奖杯',
+              icon: Icons.emoji_events_outlined,
+            ),
             const SizedBox(height: 8),
-            Text(nick(winnerSeat), style: CupText.title),
-            const Text('获胜！', style: CupText.head),
-            const SizedBox(height: 4),
-            StatusPill(winZh, color: Cup.teal),
+            Text(nick(winnerSeat),
+                textAlign: TextAlign.center,
+                style: PosterText.cardTitle.copyWith(fontSize: 24)),
+            const SizedBox(height: 2),
+            Text('获胜！',
+                style: PosterText.body.copyWith(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            PosterPill(text: winZh, dotColor: Poster.red),
           ]),
         ),
         const SizedBox(height: 16),
-        const SectionTitle('终局统计', icon: Icons.leaderboard),
-        const SizedBox(height: 8),
+        const PosterSection(label: '终局统计', en: 'FINAL', icon: Icons.leaderboard_outlined),
+        const SizedBox(height: 10),
         for (var s = 0; s < boards.length; s++)
           Builder(builder: (_) {
             final st = _stats(store, boards[s]);
             return Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: InkPanel(
-                color: s == winnerSeat ? Cup.gold.withValues(alpha: 0.25) : Cup.cream,
+              padding: const EdgeInsets.only(bottom: 10),
+              child: PosterCard(
+                color: s == winnerSeat ? Poster.yellow.withValues(alpha: 0.25) : Poster.paper,
                 child: Row(children: [
-                  Expanded(child: Text(nick(s), style: CupText.head)),
-                  Text('声望 ${st.$1}', style: CupText.tiny),
-                  const SizedBox(width: 8),
-                  Text('王冠 ${st.$2}', style: CupText.tiny),
-                  const SizedBox(width: 8),
-                  Text('卡 ${_ls(boards[s]['cards']).length}', style: CupText.tiny),
+                  Expanded(child: Text(nick(s), style: PosterText.cardTitle.copyWith(fontSize: 16))),
+                  Text('声望 ${st.$1}', style: PosterText.caption.copyWith(fontSize: 12, letterSpacing: 0)),
+                  const SizedBox(width: 6),
+                  Text('王冠 ${st.$2}', style: PosterText.caption.copyWith(fontSize: 12, letterSpacing: 0)),
+                  const SizedBox(width: 6),
+                  Text('卡 ${_ls(boards[s]['cards']).length}',
+                      style: PosterText.caption.copyWith(fontSize: 12, letterSpacing: 0)),
                 ]),
               ),
             );
           }),
-        const SizedBox(height: 16),
+        const SizedBox(height: 10),
         if (store.isHost) ...[
-          CartoonButton(label: '再来一局', icon: Icons.replay, color: Cup.cherry, expand: true, onPressed: () => store.rematch()),
-          const SizedBox(height: 8),
-          CartoonButton(label: '回大厅', icon: Icons.home, color: Cup.cream, small: true, expand: true, onPressed: () => store.backToLobby()),
+          PosterButton(
+            label: '再来一局',
+            icon: Icons.replay_rounded,
+            background: Poster.yellow,
+            foreground: Poster.ink,
+            onTap: () => store.rematch(),
+          ),
+          const SizedBox(height: 10),
+          PosterButton(
+            label: '回大厅',
+            icon: Icons.home_outlined,
+            background: Poster.cream,
+            foreground: Poster.ink,
+            height: 44,
+            fontSize: 15,
+            onTap: () => store.backToLobby(),
+          ),
         ] else
-          const EmptyHint('等待房主操作…', icon: Icons.hourglass_top),
+          const PosterCard(child: EmptyHint('等待房主操作…', icon: Icons.hourglass_top)),
+        const SizedBox(height: 20),
       ]),
     );
   }

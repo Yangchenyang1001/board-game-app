@@ -8,9 +8,10 @@ import 'package:flutter/material.dart';
 import '../config.dart';
 import '../net/discovery.dart';
 import '../state/app_store.dart';
-import '../theme/cuphead_theme.dart';
+import '../theme/poster_theme.dart';
 import 'game_shell.dart';
-import 'widgets.dart';
+import 'poster_icons.dart';
+import 'poster_ui.dart';
 
 class JoinPage extends StatefulWidget {
   const JoinPage({super.key});
@@ -64,22 +65,12 @@ class _JoinPageState extends State<JoinPage> {
     final err = s.connectError;
     if (err != null && err != _lastConnectError) {
       _lastConnectError = err;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(err, style: CupText.body.copyWith(color: Cup.cream)),
-        backgroundColor: Cup.cherry,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ));
+      posterToast(context, err, error: true);
     }
   }
 
   void _popToLobby() {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('已加入房间', style: TextStyle(color: Cup.cream)),
-      backgroundColor: Cup.teal,
-      behavior: SnackBarBehavior.floating,
-      duration: Duration(seconds: 1),
-    ));
+    posterToast(context, '已加入房间');
     Navigator.of(context).maybePop();
   }
 
@@ -98,85 +89,111 @@ class _JoinPageState extends State<JoinPage> {
     final busy = store.connecting || store.inRoom;
     final rooms = store.discovered.values.toList()
       ..sort((a, b) => a.roomName.compareTo(b.roomName));
-    return GameScaffold(
+    return PosterPageScaffold(
       title: '加入房间',
+      backgroundAsset: 'lobby',
       showBack: true,
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.only(top: 12, bottom: 24 + MediaQuery.of(context).padding.bottom),
         children: [
-          const SectionTitle('发现的房间', icon: Icons.wifi_tethering),
+          PosterSection(
+            label: '发现的房间',
+            en: 'DISCOVERED',
+            icon: Icons.wifi_tethering,
+            count: rooms.length.toString().padLeft(2, '0'),
+            countSuffix: '间',
+          ),
           const SizedBox(height: 8),
           if (rooms.isEmpty && !store.connecting)
-            const EmptyHint('未发现房间，请确认在同一 Wi-Fi，或手动输入地址', icon: Icons.search_off),
-          for (final b in rooms) _RoomTile(beacon: b, busy: busy),
-          const SizedBox(height: 24),
-          const SectionTitle('手动加入', icon: Icons.dialpad),
+            PosterCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+              child: Row(
+                children: [
+                  const PosterIcon(icon: Icons.search_off, size: 20, color: Poster.cap),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '未发现房间，请确认在同一 Wi-Fi，或手动输入地址',
+                      style: PosterText.body.copyWith(color: Poster.cap),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            for (final b in rooms) _RoomTile(beacon: b, busy: busy),
+          const SizedBox(height: 20),
+          const PosterSection(label: '手动加入', en: 'MANUAL JOIN', icon: Icons.dialpad),
           const SizedBox(height: 8),
-          InkPanel(
-            child: Column(children: [
-              TextField(
-                controller: _hostCtrl,
-                enabled: !busy,
-                decoration: const InputDecoration(
-                    labelText: '房主 IP', hintText: '192.168.1.10'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _portCtrl,
-                enabled: !busy,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '端口'),
-              ),
-              const SizedBox(height: 12),
-              CartoonButton(
-                label: store.connecting ? '正在加入…' : '加入',
-                icon: store.connecting ? null : Icons.login,
-                color: Cup.teal,
-                expand: true,
-                onPressed: busy
-                    ? null
-                    : () {
-                        final host = _hostCtrl.text.trim();
-                        final port = int.tryParse(_portCtrl.text.trim()) ??
-                            AppConfig.wsBasePort;
-                        if (host.isEmpty) {
-                          store.toast('请输入房主 IP');
-                          return;
-                        }
-                        _lastConnectError = null;
-                        store.joinManual(host, port);
-                      },
-              ),
-              // 即时反馈：连接进度 / 失败原因，紧贴按钮。
-              if (store.connecting)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const SizedBox(
+          PosterCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PosterInput(
+                  controller: _hostCtrl,
+                  label: '房主 IP',
+                  hint: '192.168.1.10',
+                  enabled: !busy,
+                  keyboardType: TextInputType.url,
+                ),
+                const SizedBox(height: 10),
+                PosterInput(
+                  controller: _portCtrl,
+                  label: '端口',
+                  enabled: !busy,
+                  keyboardType: TextInputType.number,
+                ),
+                const SizedBox(height: 12),
+                PosterButton(
+                  label: store.connecting ? '正在加入…' : '加入',
+                  icon: store.connecting ? null : Icons.login,
+                  background: Poster.yellow,
+                  foreground: Poster.ink,
+                  enabled: !busy,
+                  onTap: () {
+                    final host = _hostCtrl.text.trim();
+                    final port = int.tryParse(_portCtrl.text.trim()) ?? AppConfig.wsBasePort;
+                    if (host.isEmpty) {
+                      store.toast('请输入房主 IP');
+                      return;
+                    }
+                    _lastConnectError = null;
+                    store.joinManual(host, port);
+                  },
+                ),
+                // 即时反馈：连接进度 / 失败原因，紧贴按钮。
+                if (store.connecting)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Cup.cherry)),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          '正在连接 ${_hostCtrl.text.trim()}:${_portCtrl.text.trim()}…',
-                          style: CupText.tiny,
-                          overflow: TextOverflow.ellipsis,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Poster.accent),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            '正在连接 ${_hostCtrl.text.trim()}:${_portCtrl.text.trim()}…',
+                            style: PosterText.caption.copyWith(color: Poster.ink),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              if (!store.connecting && store.connectError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(store.connectError!,
-                      style: CupText.body.copyWith(color: Cup.cherry)),
-                ),
-            ]),
+                if (!store.connecting && store.connectError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      store.connectError!,
+                      style: PosterText.caption.copyWith(color: Poster.accent, fontSize: 13),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -191,29 +208,70 @@ class _RoomTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final gameName =
-        beacon.gameId == 'magical_athlete' ? '胡闹运动会' : '璀璨宝石对决';
+    final gameName = beacon.gameId == 'magical_athlete' ? '胡闹运动会' : '璀璨宝石对决';
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: InkPanel(
-        color: Cup.cream,
+      padding: const EdgeInsets.only(bottom: 10),
+      child: PosterCard(
         padding: const EdgeInsets.all(12),
-        child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(beacon.roomName, style: CupText.head),
-              Text('房主 ${beacon.hostNick} · $gameName', style: CupText.tiny),
-            ]),
-          ),
-          StatusPill('${beacon.playerCount}/${beacon.maxPlayers}', color: Cup.teal),
-          const SizedBox(width: 8),
-          CartoonButton(
-            label: '加入',
-            small: true,
-            color: Cup.cherry,
-            onPressed: busy ? null : () => store.joinBeacon(beacon),
-          ),
-        ]),
+        child: Row(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const ArtSlot(
+                  assetId: 'ui/avatar_player',
+                  size: 42,
+                  circle: true,
+                  label: '房主头像',
+                  icon: Icons.person_outline,
+                ),
+                Positioned(
+                  right: -4,
+                  bottom: -4,
+                  child: ArtSlot(
+                    assetId: 'ui/role_host',
+                    size: 22,
+                    label: '房主',
+                    icon: Icons.star_rounded,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    beacon.roomName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: PosterText.body.copyWith(fontWeight: FontWeight.w900, fontSize: 15),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '房主 ${beacon.hostNick} · $gameName',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: PosterText.caption.copyWith(color: Poster.cap),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            PosterPill(
+              text: '${beacon.playerCount}/${beacon.maxPlayers}',
+              dotColor: Poster.blue,
+            ),
+            const SizedBox(width: 6),
+            PosterMiniButton(
+              label: '加入',
+              primary: true,
+              enabled: !busy,
+              onTap: busy ? null : () => store.joinBeacon(beacon),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -16,11 +16,11 @@ class WsClientIO implements ClientIO {
   int? port;
   bool get connected => _ws != null && _ws!.readyState == WebSocket.open;
 
-  Future<void> connect(String host, int port) async {
+  Future<void> connect(String host, int port, {Duration timeout = const Duration(seconds: 6)}) async {
     this.host = host;
     this.port = port;
     await close();
-    final ws = await WebSocket.connect('ws://$host:$port').timeout(const Duration(seconds: 6));
+    final ws = await WebSocket.connect('ws://$host:$port').timeout(timeout);
     _ws = ws;
     _sub = ws.listen(
       (data) {
