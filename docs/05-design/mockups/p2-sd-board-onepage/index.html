@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=375, initial-scale=1">
+<title>璀璨宝石对决 · 两页界面预览</title>
+<style>
+@font-face{font-family:'Noto';src:url('../p2-ma-wilds-camp/fonts/NotoSansSC-VF.ttf') format('truetype');font-weight:100 900;}
+@font-face{font-family:'STHupo';src:url('../p2-ma-wilds-camp/fonts/STHUPO.TTF') format('truetype');}
+@font-face{font-family:'Cooper';src:url('../p2-ma-wilds-camp/fonts/COOPBL.TTF') format('truetype');}
+:root{
+  --ink:#241c16; --ink-soft:#655245; --cream:#fff8ea; --paper:#f6ebd7;
+  --yellow:#ffd21e; --yellow-deep:#f2be08; --orange:#ff6a2c; --red:#d94032;
+  --blue:#2d4ecb; --green:#2f8a5e; --purple:#7a3eb1; --pink:#c91e6e;
+}
+*{box-sizing:border-box;}
+html,body{height:100%;margin:0;}
+body{background:#6b6350;font-family:'Noto','Microsoft YaHei',sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;}
+.single{width:100vw;height:100vh;display:grid;place-items:center;}
+.rules-view{display:none;}
+body.show-rules .main-view{display:none;}
+body.show-rules .rules-view{display:grid;}
+.phone{width:375px;height:812px;overflow:hidden;background:#f6e6e2;}
+.screen{
+  position:relative;width:375px;height:812px;overflow:hidden;
+  background:url('../../../../project/app/assets/art/backgrounds/sd_board.png') center/375px 812px no-repeat;
+  padding:7px 8px 8px;display:flex;flex-direction:column;gap:5px;
+}
+.rules-screen{
+  background:linear-gradient(rgba(247,236,216,.9),rgba(247,236,216,.94)),
+             url('../../../../project/app/assets/art/backgrounds/sd_board.png') center/375px 812px no-repeat;
+  padding:7px 8px 8px;display:flex;flex-direction:column;gap:6px;
+}
+
+/* ---- top bar (shared with rules page) ---- */
+.topbar{height:42px;flex:0 0 42px;display:flex;align-items:center;gap:6px;}
+.iconbtn{width:36px;height:36px;flex:0 0 36px;border:2px solid var(--ink);border-radius:9px;background:var(--cream);box-shadow:2px 2px 0 var(--ink);display:grid;place-items:center;font-family:'Cooper',sans-serif;font-size:18px;font-weight:700;line-height:1;}
+.titlepill{flex:1;min-width:0;height:36px;border:2px solid var(--ink);border-radius:99px;background:var(--cream);box-shadow:2px 2px 0 var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;}
+.titlepill b{font-family:'STHupo',sans-serif;font-weight:400;font-size:13.5px;letter-spacing:1px;white-space:nowrap;}
+.titlepill span{font-family:'Cooper',sans-serif;font-size:6.5px;letter-spacing:1.4px;color:var(--ink-soft);margin-top:2px;}
+
+/* ---- shared game header ---- */
+.players{display:grid;grid-template-columns:1fr 1fr;gap:8px;height:112px;flex:0 0 112px;}
+.player{position:relative;border:2px solid var(--ink);border-radius:12px;background:var(--paper);box-shadow:2px 3px 0 var(--ink);padding:6px 8px 5px;display:flex;flex-direction:column;gap:3px;overflow:hidden;}
+.player.me{background:#fff2be;}
+.ptop{display:flex;align-items:center;gap:6px;height:24px;}
+.pavatar{width:26px;height:26px;border-radius:50%;border:1.6px solid var(--ink);background:var(--cream);display:grid;place-items:center;overflow:hidden;padding:3px;flex:0 0 26px;}
+.pavatar img{width:19px;height:19px;display:block;}
+.player.opp .pavatar{background:#fde3ea;}
+.pname{font-weight:900;font-size:13px;letter-spacing:.2px;white-space:nowrap;}
+.pstatus{margin-left:auto;background:var(--ink);color:var(--cream);border-radius:99px;padding:3px 6px;font-size:8.5px;font-weight:800;letter-spacing:.1px;white-space:nowrap;}
+.player.opp .pstatus{background:transparent;color:var(--ink-soft);padding:0;font-weight:700;}
+.scoreline{display:flex;align-items:flex-end;gap:4px;height:28px;}
+.prestige{font-family:'Cooper',sans-serif;font-size:24px;line-height:1;font-weight:700;}
+.den{font-size:10px;margin-bottom:2px;font-weight:800;color:var(--ink-soft);}
+.score-label{font-size:9.5px;margin-bottom:3px;font-weight:800;color:var(--ink-soft);letter-spacing:.1px;}
+.crowns{margin-left:auto;display:flex;align-items:center;gap:3px;font-family:'Cooper',sans-serif;font-size:14px;font-weight:700;margin-bottom:2px;}
+.crowns .small{font-family:'Noto',sans-serif;font-size:9px;color:var(--ink-soft);font-weight:800;}
+.svgico{width:11px;height:11px;display:inline-block;vertical-align:-1px;flex:0 0 auto;}
+.bar{height:5px;border:1.5px solid var(--ink);border-radius:99px;background:#eadbc2;overflow:hidden;flex:0 0 5px;}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--yellow),var(--orange));border-right:1.5px solid var(--ink);}
+.bonusline{display:flex;align-items:center;gap:3px;font-size:9px;font-weight:700;color:var(--ink-soft);height:15px;white-space:nowrap;}
+.bonus-item{display:inline-flex;align-items:center;gap:1px;color:var(--ink);font-family:'Cooper',sans-serif;font-size:10px;}
+.bonus-item img{width:13px;height:13px;display:block;}
+.invline{display:flex;align-items:center;gap:4px;font-size:9px;font-weight:800;color:var(--ink-soft);height:14px;white-space:nowrap;}
+.invline b{color:var(--ink);font-family:'Cooper',sans-serif;font-size:10.5px;}
+.invline .dot{width:3px;height:3px;border-radius:50%;background:var(--ink-soft);}
+.victory{flex:0 0 24px;height:24px;border:1.7px solid var(--ink);border-radius:99px;background:rgba(255,248,234,.96);box-shadow:1.6px 2.2px 0 var(--ink);display:flex;align-items:center;justify-content:center;gap:8px;font-size:9.5px;font-weight:800;white-space:nowrap;}
+.victory .lab{color:var(--ink-soft);letter-spacing:.2px;}
+.victory .item{display:inline-flex;align-items:center;gap:2px;}
+.victory .item img{width:11px;height:11px;display:block;}
+.victory .svgico{width:11px;height:11px;}
+
+/* ---- page tabs ---- */
+.pagetabs{flex:0 0 36px;height:36px;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border:2px solid var(--ink);border-radius:12px;background:var(--paper);box-shadow:2px 2.6px 0 var(--ink);}
+.ptab{border:0;border-radius:9px;background:transparent;color:var(--ink);font-family:'STHupo',sans-serif;font-weight:400;font-size:14px;letter-spacing:.3px;line-height:1;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 4px;cursor:pointer;white-space:nowrap;}
+.ptab.active{background:var(--yellow);box-shadow:1.5px 1.8px 0 var(--ink);}
+.ptab .tabdim{font-family:'Cooper',sans-serif;font-size:10.5px;letter-spacing:.4px;}
+.ptab .selbadge{display:none;align-items:center;border-radius:99px;background:var(--ink);color:var(--cream);padding:3px 6px;font-family:'Noto',sans-serif;font-size:9px;font-weight:800;letter-spacing:0;line-height:1;}
+body:not(.show-tokens) .selbadge{display:inline-flex;}
+
+/* ---- page stack: market is the base, tokens is the overlay ---- */
+.pages{position:relative;flex:1;min-height:0;display:flex;}
+.page{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px;}
+.token-page{
+  position:absolute;inset:0;z-index:5;display:none;flex-direction:column;gap:8px;
+  padding:14px 9px 9px;overflow:hidden;
+  background:linear-gradient(180deg,#fff8ea 0%,#f9efdd 50%,#f3e3c9 100%);
+  border:2px solid var(--ink);border-radius:16px 16px 12px 12px;
+  box-shadow:3px 4px 0 rgba(36,28,22,.75);
+}
+body.show-tokens .token-page{display:flex;}
+.token-page::before{content:'';position:absolute;top:6px;left:50%;width:36px;height:4px;border-radius:99px;background:rgba(36,28,22,.22);transform:translateX(-50%);}
+
+/* ---- market page ---- */
+.mhead{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:0 0 24px;height:24px;}
+.mhead-right{display:flex;align-items:center;gap:8px;min-width:0;}
+.mtitle{display:flex;align-items:center;gap:5px;flex:0 0 auto;}
+.mtitle b{font-family:'STHupo',sans-serif;font-weight:400;font-size:16px;letter-spacing:.5px;line-height:1;}
+.mtitle span{font-family:'Cooper',sans-serif;font-size:7.5px;letter-spacing:1.1px;color:var(--ink-soft);margin-top:3px;}
+.decknums{font-size:9.5px;font-weight:800;color:var(--ink-soft);white-space:nowrap;line-height:1;}
+.decknums b{font-family:'Cooper',sans-serif;font-size:10.5px;color:var(--ink);font-weight:700;}
+.turnpill{display:inline-flex;align-items:center;background:var(--yellow);border:1.6px solid var(--ink);border-radius:99px;box-shadow:1.4px 1.9px 0 var(--ink);padding:4px 7px;font-size:8.8px;font-weight:900;white-space:nowrap;line-height:1;}
+.market{display:flex;flex-direction:column;gap:6px;flex:0 0 auto;margin:0 -1px;}
+.mrow{display:flex;align-items:center;justify-content:center;gap:4px;height:106px;flex:0 0 106px;}
+.card{position:relative;width:68px;height:106px;flex:0 0 68px;border:2px solid var(--ink);border-radius:9px;overflow:hidden;background:#fff;box-shadow:2px 2.6px 0 var(--ink);}
+.card>img.art{width:100%;height:100%;object-fit:cover;display:block;}
+.pts{position:absolute;right:3px;top:3px;display:flex;gap:2px;align-items:center;}
+.ptbadge{min-width:18px;height:16px;padding:0 3px;border-radius:6px;background:rgba(255,248,234,.96);border:1.2px solid var(--ink);display:inline-flex;align-items:center;gap:1.5px;font-family:'Cooper',sans-serif;font-size:10px;font-weight:700;line-height:1;}
+.ptbadge.star{background:#fff2be;}
+.ptbadge .svgico{width:9px;height:9px;}
+.costs{position:absolute;left:0;right:0;bottom:0;padding:2px 2px 3px;display:flex;flex-wrap:wrap;justify-content:center;gap:2px;background:linear-gradient(0deg,rgba(255,248,234,.98),rgba(255,248,234,.93));border-top:1.3px solid var(--ink);}
+.cost{display:inline-flex;align-items:center;gap:1px;padding:0 2px;border-radius:4px;border:1px solid rgba(36,28,22,.5);background:#fff;font-family:'Cooper',sans-serif;font-size:9px;font-weight:700;line-height:13px;height:13px;}
+.cost img{width:9px;height:9px;display:block;}
+.ability{position:absolute;left:3px;top:3px;background:var(--ink);color:var(--cream);font-size:8.2px;line-height:1;padding:3px 4px;border-radius:4px;font-weight:700;letter-spacing:.1px;}
+.reserves{display:grid;grid-template-columns:1fr 1fr;gap:8px;height:40px;flex:0 0 40px;}
+.reserve{background:rgba(255,248,234,.96);border:1.7px solid var(--ink);border-radius:10px;box-shadow:1.5px 2px 0 var(--ink);display:flex;align-items:center;gap:6px;padding:4px 7px;overflow:hidden;min-width:0;}
+.mini{width:25px;height:32px;flex:0 0 25px;border:1.3px solid var(--ink);border-radius:4px;overflow:hidden;background:var(--cream);box-shadow:1.2px 1.5px 0 var(--ink);}
+.mini img{width:100%;height:100%;object-fit:cover;display:block;}
+.mini.back{background:repeating-linear-gradient(45deg,#d86a93 0 4px,#f0b3c8 4px 8px);}
+.rtxt{display:flex;flex-direction:column;gap:2px;min-width:0;line-height:1.15;}
+.rtxt b{font-size:10.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rtxt span{font-size:9px;font-weight:700;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.logline{height:28px;flex:0 0 28px;display:flex;align-items:center;gap:6px;padding:0 9px;border:1.5px solid var(--ink);border-radius:99px;background:rgba(255,248,234,.96);box-shadow:1.4px 1.9px 0 var(--ink);font-size:9.5px;font-weight:800;color:var(--ink-soft);white-space:nowrap;overflow:hidden;}
+.logline .tag{background:var(--ink);color:var(--cream);border-radius:99px;padding:3px 6px;font-size:8.5px;letter-spacing:.1px;flex:0 0 auto;}
+.logline b{color:var(--ink);font-weight:900;}
+
+/* ---- bottom tray (both pages) ---- */
+.tray{background:var(--cream);border:2px solid var(--ink);border-radius:14px;box-shadow:2.6px 3.2px 0 var(--ink);padding:7px 9px 8px;display:flex;flex-direction:column;gap:5px;flex:0 0 auto;}
+.market-tray,.token-tray{margin-top:auto;}
+.tray-top{display:flex;align-items:center;gap:6px;height:24px;}
+.picked-label{font-size:10px;font-weight:900;color:var(--ink-soft);white-space:nowrap;}
+.pickchip{display:inline-flex;align-items:center;gap:3px;border:1.3px solid var(--ink);border-radius:99px;padding:2px 6px 2px 4px;background:#fff;font-size:9.8px;font-weight:800;box-shadow:1.2px 1.5px 0 var(--ink);height:22px;line-height:1;white-space:nowrap;}
+.pickchip img{width:14px;height:14px;display:block;}
+.clear{margin-left:auto;border:1.3px solid var(--ink);background:transparent;border-radius:99px;font-family:'Noto',sans-serif;font-size:9.5px;font-weight:800;padding:4px 9px;line-height:1;color:var(--ink);}
+.tray-bottom{display:flex;align-items:center;gap:10px;}
+.thint{flex:1;font-size:11px;line-height:1.45;font-weight:800;color:var(--ink-soft);}
+.thint b{color:var(--ink);}
+.primary{border:2.2px solid var(--ink);border-radius:11px;background:var(--yellow);box-shadow:2px 2.5px 0 var(--ink);font-family:'STHupo',sans-serif;font-size:15.5px;letter-spacing:.2px;padding:0 14px;height:44px;color:var(--ink);line-height:1;white-space:nowrap;}
+
+/* ---- token overlay ---- */
+.token-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:0 0 24px;height:24px;}
+.token-head .mtitle b{font-size:16.5px;}
+.token-count{font-size:10px;font-weight:800;color:var(--ink-soft);white-space:nowrap;margin-left:2px;}
+.board{display:grid;grid-template-columns:repeat(5,60px);grid-template-rows:repeat(5,60px);gap:6px;width:324px;height:324px;margin:0 auto;flex:0 0 324px;}
+.cell{position:relative;width:60px;height:60px;border:1.8px solid var(--ink);border-radius:11px;background:rgba(255,248,234,.82);box-shadow:1.8px 2.4px 0 rgba(36,28,22,.55);display:grid;place-items:center;}
+.cell .gem{width:44px;height:44px;display:block;filter:drop-shadow(0 2px 0 rgba(36,28,22,.22));}
+.cell.selected{background:#fff2be;border-width:2.3px;box-shadow:2.6px 3.2px 0 var(--ink);}
+.cell.selected .gem{width:47px;height:47px;}
+.cell.selected .order{position:absolute;left:-5px;top:-5px;width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--cream);border:1.6px solid var(--cream);font-family:'Cooper',sans-serif;font-size:12px;display:grid;place-items:center;line-height:1;}
+.cell.empty{border-style:dashed;border-color:rgba(36,28,22,.45);background:rgba(255,248,234,.35);box-shadow:none;}
+.cell.empty span{font-size:10px;font-weight:800;color:rgba(36,28,22,.38);}
+.cell.gold{background:#f0e3cb;border-style:dashed;}
+.cell.gold .gem{opacity:.82;}
+.cell.gold .no{position:absolute;right:-4px;bottom:-4px;width:19px;height:19px;border-radius:50%;background:var(--ink);color:var(--cream);border:1.4px solid var(--cream);font-family:'Cooper',sans-serif;font-size:12px;line-height:1;display:grid;place-items:center;font-weight:700;}
+.rulebar{flex:0 0 auto;border:1.7px solid var(--ink);border-radius:8px;background:rgba(255,248,234,.96);box-shadow:1.4px 2px 0 rgba(36,28,22,.5);padding:5px 9px 6px;display:flex;flex-direction:column;justify-content:center;gap:1px;line-height:1.42;}
+.rulebar div{font-size:11px;font-weight:800;color:var(--ink-soft);white-space:nowrap;display:block;line-height:1.42;}
+.rulebar b{color:var(--ink);font-weight:900;}
+.rulebar .dot{display:none;}
+
+/* ---- rules sheet ---- */
+.rules-content{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;overflow:hidden;}
+.rule-card{border:1.8px solid var(--ink);border-radius:12px;background:var(--cream);box-shadow:2.2px 2.8px 0 var(--ink);padding:7px 9px 8px;flex:0 0 auto;}
+.rule-card.take-card{background:#fff3cf;}
+.rc-head{display:flex;align-items:center;gap:5px;margin-bottom:5px;}
+.rc-head .num{width:16px;height:16px;border-radius:50%;background:var(--ink);color:var(--cream);font-family:'Cooper',sans-serif;font-size:9px;display:grid;place-items:center;line-height:1;flex:0 0 16px;}
+.rc-head b{font-family:'STHupo',sans-serif;font-weight:400;font-size:13.5px;letter-spacing:.4px;line-height:1;}
+.rc-head .tag{margin-left:auto;border:1.2px solid var(--ink);border-radius:99px;background:var(--yellow);padding:2px 6px;font-size:6.6px;font-weight:900;line-height:1;white-space:nowrap;}
+.take-layout{display:flex;align-items:center;gap:9px;}
+.mini-board{display:grid;grid-template-columns:repeat(5,19px);grid-template-rows:repeat(5,19px);gap:2px;width:103px;height:103px;flex:0 0 103px;}
+.mini-cell{position:relative;width:19px;height:19px;border:1px solid rgba(36,28,22,.75);border-radius:4px;background:rgba(255,248,234,.8);display:grid;place-items:center;}
+.mini-cell .gem{width:14px;height:14px;display:block;}
+.mini-cell.selected{background:#fff2be;border:1.5px solid var(--ink);box-shadow:1.2px 1.5px 0 var(--ink);}
+.mini-cell.selected .gem{width:15px;height:15px;}
+.mini-cell .order{position:absolute;left:-2px;top:-2px;width:8px;height:8px;border-radius:50%;background:var(--ink);color:var(--cream);font-family:'Cooper',sans-serif;font-size:5.5px;display:grid;place-items:center;line-height:1;}
+.mini-board-wrap{flex:0 0 103px;display:flex;flex-direction:column;align-items:center;gap:2px;}
+.mini-cap{font-size:6.1px;font-weight:800;color:var(--ink-soft);white-space:nowrap;text-align:center;line-height:1.1;}
+.take-copy{flex:1;min-width:0;font-size:7.8px;line-height:1.46;color:var(--ink);font-weight:700;}
+.take-copy p{margin:0 0 2px;}
+.take-copy p:last-child{margin-bottom:0;}
+.take-copy b{font-weight:900;}
+.take-copy .warn{background:var(--ink);color:var(--cream);border-radius:6px;padding:2.5px 4px;font-size:7.2px;line-height:1.35;}
+.take-copy .warn b{color:var(--yellow);}
+.rules-body-text{font-size:7.9px;line-height:1.5;font-weight:700;}
+.rules-body-text p{margin:0 0 2px;}
+.rules-body-text p:last-child{margin-bottom:0;}
+.rules-body-text b{font-weight:900;}
+.rules-body-text .lead{font-weight:900;}
+.steps{display:flex;flex-direction:column;gap:3px;}
+.step{display:flex;gap:5px;align-items:flex-start;}
+.stepno{flex:0 0 14px;width:14px;height:14px;border-radius:50%;border:1.2px solid var(--ink);background:var(--paper);font-family:'Cooper',sans-serif;font-size:7.5px;font-weight:700;display:grid;place-items:center;line-height:1;margin-top:1px;}
+.step-body{flex:1;min-width:0;font-size:7.5px;line-height:1.42;font-weight:700;}
+.step-body b{font-weight:900;}
+.step-body p{margin:0;}
+.step-body .sub{color:var(--ink-soft);font-size:6.9px;line-height:1.38;}
+.rules-foot{text-align:center;font-size:6.2px;font-weight:800;color:var(--ink-soft);letter-spacing:.2px;margin-top:1px;flex:0 0 auto;}
+</style>
+</head>
+<body>
+<div class="single main-view"><div class="phone"><div class="screen" id="screen"></div></div></div>
+<div class="single rules-view"><div class="phone"><div class="screen rules-screen" id="rules-screen"></div></div></div>
+<script>
+const params = new URLSearchParams(location.search);
+if (params.get('view') === 'rules') document.body.classList.add('show-rules');
+
+const A = '../../../../project/app/assets/art/sd/';
+const gemSrc = (k) => A + 'gems/' + k + '.png';
+const cardSrc = (id) => A + 'cards/' + id + '.png';
+const GEMS = {
+  white:{name:'钻石'}, blue:{name:'蓝宝石'}, green:{name:'祖母绿'},
+  red:{name:'红宝石'}, black:{name:'黑宝石'}, pearl:{name:'珍珠'}, gold:{name:'黄金'}
+};
+const STAR = `<svg class="svgico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l2.9 6.2 6.8.8-5 4.7 1.3 6.7L12 17.2l-6 3.4 1.3-6.7-5-4.7 6.8-.8L12 2.2z" fill="#FFD21E" stroke="#241C16" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+const CROWN = `<svg class="svgico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.2l4.5 3.4L12 4.5l4.5 7.1L21 8.2v9.6H3V8.2z" fill="#F2BE08" stroke="#241C16" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 19h16" stroke="#241C16" stroke-width="1.7"/></svg>`;
+
+const market = [
+  [
+    {id:'Carte_5', cost:{white:2,black:2,pearl:1}, ability:'再动'},
+    {id:'Carte_10', cost:{white:1,blue:1,red:1,black:1}},
+    {id:'Carte_16', cost:{blue:3}, crowns:1},
+    {id:'Carte_25', cost:{green:3}, crowns:1},
+    {id:'Carte_34', cost:{red:4,pearl:1}, prestige:3},
+  ],
+  [
+    {id:'Carte_35', cost:{green:5,red:2}, ability:'双奖励'},
+    {id:'Carte_36', cost:{white:2,blue:4,pearl:1}, prestige:2, ability:'拿特权'},
+    {id:'Carte_47', cost:{white:2,black:5}, ability:'双奖励'},
+    {id:'Carte_58', cost:{blue:6,pearl:1}, prestige:5},
+  ],
+  [
+    {id:'Carte_59', cost:{white:8}, prestige:6},
+    {id:'Carte_60', cost:{white:3,green:3,black:5,pearl:1}, prestige:3, crowns:2},
+    {id:'Carte_71', cost:{red:8}, prestige:3, ability:'再动'},
+  ],
+];
+const deckLeft = [25, 20, 10];
+
+const players = [
+  {seat:0, name:'你', cls:'me', prestige:12, crowns:2, bonus:{white:1,blue:2,green:0,red:1,black:1}, priv:2, reserved:1, tokens:4},
+  {seat:1, name:'对手', cls:'opp', prestige:9, crowns:1, bonus:{white:0,blue:1,green:2,red:0,black:1}, priv:1, reserved:1, tokens:3},
+];
+
+// 真实局面：盘面 18 枚 + 双方持有 7 枚 = 25 枚。
+// 被选中的 3 枚仍在盘上（尚未点击“拿取”）；选中位置 6 / 12 / 18 是斜线连续。
+const boardMain = [
+  {k:'blue'}, {k:'white'}, {k:'green'}, {k:'red'}, {k:'black'},
+  {k:'white'}, {k:'pearl', sel:1}, {k:'blue'}, {k:'green'}, null,
+  {k:'black'}, {k:'red'}, {k:'pearl', sel:2}, null, {k:'gold'},
+  {k:'green'}, {k:'gold'}, null, {k:'blue', sel:3}, {k:'red'},
+  {k:'black'}, null, null, null, null,
+];
+
+// 规则页示意图：开局满盘 25 枚（5 色各 4 + 珍珠 2 + 黄金 3）。
+// 选中同一条斜线：2 珍珠 + 1 蓝宝石。
+const boardStart = [
+  {k:'blue'}, {k:'white'}, {k:'green'}, {k:'red'}, {k:'black'},
+  {k:'white'}, {k:'pearl', sel:1}, {k:'blue'}, {k:'green'}, {k:'red'},
+  {k:'black'}, {k:'red'}, {k:'pearl', sel:2}, {k:'white'}, {k:'gold'},
+  {k:'green'}, {k:'gold'}, {k:'red'}, {k:'blue', sel:3}, {k:'black'},
+  {k:'white'}, {k:'green'}, {k:'blue'}, {k:'black'}, {k:'gold'},
+];
+
+function costHtml(cost) {
+  return Object.entries(cost).map(([k,n]) =>
+    `<span class="cost"><img src="${gemSrc(k)}" alt="">${n}</span>`).join('');
+}
+function pointHtml(c) {
+  let out = '';
+  if (c.prestige) out += `<span class="ptbadge star">${STAR}${c.prestige}</span>`;
+  if (c.crowns) out += `<span class="ptbadge">${CROWN}${c.crowns}</span>`;
+  return out;
+}
+function cardHtml(c) {
+  return `<div class="card">
+    <img class="art" src="${cardSrc(c.id)}" alt="${c.id}">
+    ${c.ability ? `<span class="ability">${c.ability}</span>` : ''}
+    <div class="pts">${pointHtml(c)}</div>
+    <div class="costs">${costHtml(c.cost)}</div>
+  </div>`;
+}
+function marketRows() {
+  return market.map(row => `<div class="mrow">
+    ${row.map(cardHtml).join('')}
+  </div>`).join('');
+}
+function playerHtml(p) {
+  const bonus = Object.entries(p.bonus).map(([k,n]) =>
+    `<span class="bonus-item"><img src="${gemSrc(k)}" alt="">${n}</span>`).join('');
+  return `<section class="player ${p.cls}">
+    <div class="ptop">
+      <span class="pavatar"><img src="${gemSrc(p.seat === 0 ? 'blue' : 'red')}" alt=""></span>
+      <span class="pname">${p.name}</span>
+      <span class="pstatus">${p.seat === 0 ? '你的回合' : '等待中'}</span>
+    </div>
+    <div class="scoreline">
+      ${STAR}<span class="score-label">声望</span>
+      <span class="prestige">${p.prestige}</span><span class="den">/20</span>
+      <span class="crowns">${CROWN}${p.crowns}<span class="small">/10</span></span>
+    </div>
+    <div class="bar"><i style="width:${Math.min(100, p.prestige / 20 * 100)}%"></i></div>
+    <div class="bonusline"><span class="blabel">奖励</span>${bonus}</div>
+    <div class="invline">特权 <b>${p.priv}/3</b><span class="dot"></span>预留 <b>${p.reserved}/3</b><span class="dot"></span>筹码 <b>${p.tokens}/10</b></div>
+  </section>`;
+}
+function cellHtml(c, mini) {
+  const cls = mini ? 'mini-cell' : 'cell';
+  if (!c) return `<div class="${cls} empty"><span>空</span></div>`;
+  const selected = c.sel ? ' selected' : '';
+  const gold = c.k === 'gold' ? ' gold' : '';
+  const order = c.sel ? `<span class="order">${c.sel}</span>` : '';
+  const no = (!mini && c.k === 'gold') ? `<span class="no">×</span>` : '';
+  return `<div class="${cls}${selected}${gold}" aria-label="${GEMS[c.k].name}${!mini && c.k === 'gold' ? '，不可拿' : ''}">` +
+    `<img class="gem" src="${gemSrc(c.k)}" alt="">${order}${no}</div>`;
+}
+function boardHtml(cells, mini) {
+  const wrapper = mini ? 'mini-board' : 'board';
+  return `<div class="${wrapper}">${cells.map(c => cellHtml(c, mini)).join('')}</div>`;
+}
+
+const selCount = boardMain.filter(c => c && c.sel).length;
+document.getElementById('screen').innerHTML = `
+  <header class="topbar">
+    <div class="iconbtn" aria-label="返回">&#8249;</div>
+    <div class="titlepill"><b>璀璨宝石对决</b><span>SPLENDOR DUEL</span></div>
+    <div class="iconbtn" aria-label="规则">?</div>
+    <div class="iconbtn" aria-label="菜单">&#9776;</div>
+  </header>
+
+  <div class="players">${players.map(playerHtml).join('')}</div>
+
+  <div class="victory">
+    <span class="lab">胜利线</span>
+    <span class="item">${STAR}声望 20</span>
+    <span class="item">${CROWN}王冠 10</span>
+    <span class="item"><img src="${gemSrc('blue')}" alt="">单色声望 10</span>
+  </div>
+
+  <nav class="pagetabs" role="tablist" aria-label="对局页面">
+    <button class="ptab" data-page="market" type="button" role="tab" aria-selected="true">宝石市场</button>
+    <button class="ptab" data-page="tokens" type="button" role="tab" aria-selected="false">公共筹码 <span class="tabdim">5×5</span><span class="selbadge">已选 ${selCount}</span></button>
+  </nav>
+
+  <div class="pages">
+    <section class="page market-page" id="market-page">
+      <div class="mhead">
+        <div class="mtitle"><b>宝石市场</b><span>MARKET</span></div>
+        <div class="mhead-right">
+          <span class="decknums">牌堆 <b>${deckLeft[0]}</b> / <b>${deckLeft[1]}</b> / <b>${deckLeft[2]}</b></span>
+          <span class="turnpill">你的回合 · 选择行动</span>
+        </div>
+      </div>
+      <div class="market">${marketRows()}</div>
+      <div class="reserves">
+        <div class="reserve">
+          <span class="mini"><img src="${cardSrc('Carte_36')}" alt="保留的牌"></span>
+          <span class="rtxt"><b>你的预留 1/3</b><span>蓝 · 拿特权（2 声望）</span></span>
+        </div>
+        <div class="reserve">
+          <span class="mini back"></span>
+          <span class="rtxt"><b>对手预留 1/3</b><span>1 张（隐藏）</span></span>
+        </div>
+      </div>
+      <div class="logline">
+        <span class="tag">上一步</span><span>你预留了 <b>蓝 · 拿特权</b>（2 声望）</span>
+      </div>
+      <div class="tray market-tray">
+        <div class="tray-bottom">
+          <div class="thint"><b>你的回合</b> · 点击市场卡购买或预留<br>或者去公共筹码盘拿取宝石</div>
+          <button class="primary" id="open-tokens" type="button">拿筹码</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="page token-page" id="token-page" aria-label="公共筹码">
+      <div class="token-head">
+        <div class="mtitle"><b>公共筹码</b><span class="token-count">盘面 18 / 共 25 枚</span></div>
+        <span class="turnpill">你的回合 · 拿取筹码</span>
+      </div>
+      ${boardHtml(boardMain, false)}
+      <div class="rulebar">
+        <div><b>拿筹码</b> 横/竖/斜连续 1–3 颗 · 可混色 · 黄金不可拿</div>
+        <div>空格会打断连线</div>
+        <div>拿 <b>3 颗同色</b> 或 <b>2 颗珍珠</b> → 对手 +1 特权</div>
+      </div>
+      <div class="tray token-tray">
+        <div class="tray-top">
+          <span class="picked-label">已选 3 颗 · 斜线连续</span>
+          <span class="pickchip"><img src="${gemSrc('pearl')}" alt="">珍珠 ×2</span>
+          <span class="pickchip"><img src="${gemSrc('blue')}" alt="">蓝宝石 ×1</span>
+          <span class="clear">清空</span>
+        </div>
+        <div class="tray-bottom">
+          <div class="thint"><b>2 珍珠 + 1 蓝宝石</b> · 斜线连续<br>拿 2 颗珍珠 → 对手 +1 特权</div>
+          <button class="primary" type="button">拿取 3 颗</button>
+        </div>
+      </div>
+    </section>
+  </div>
+`;
+
+document.getElementById('rules-screen').innerHTML = `
+  <header class="topbar">
+    <div class="iconbtn" aria-label="返回">&#8249;</div>
+    <div class="titlepill"><b>规则 · 璀璨宝石对决</b><span>RULES</span></div>
+    <div class="iconbtn" aria-label="关闭">&#10005;</div>
+  </header>
+
+  <div class="rules-content">
+    <section class="rule-card take-card">
+      <div class="rc-head"><span class="num">1</span><b>拿筹码（最常错）</b><span class="tag">5×5 连续直线</span></div>
+      <div class="take-layout">
+        <div class="mini-board-wrap">
+          ${boardHtml(boardStart, true)}
+          <div class="mini-cap">开局 25 枚：5 色各 4<br>珍珠 2 · 黄金 3</div>
+        </div>
+        <div class="take-copy">
+          <p><b>从 5×5 筹码盘拿 1–3 颗</b>，必须横、竖或斜向<b>连续相邻</b>。</p>
+          <p>可只拿 2 颗或 1 颗；<b>可以混色</b>。</p>
+          <p><b>黄金不能拿</b>；空格或黄金会打断直线。</p>
+          <p class="warn">拿 <b>3 颗同色</b> 或 <b>2 颗珍珠</b> → 对手获得 <b>1 个特权</b>（牌盘没有则从你处拿）。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="rule-card">
+      <div class="rc-head"><span class="num">2</span><b>回合流程</b></div>
+      <div class="steps">
+        <div class="step"><span class="stepno">1</span><div class="step-body"><b>特权（可跳过，可一次用多张）</b><p class="sub">归还任意数量特权卷 → 每归还 1 个，从筹码盘拿 1 颗宝石或珍珠（不能拿黄金）；卷轴放回牌盘上方。</p></div></div>
+        <div class="step"><span class="stepno">2</span><div class="step-body"><b>补牌（可跳过）</b><p class="sub">布袋非空时，将布袋筹码随机补入盘面空位；执行后<b>对手 +1 特权</b>。</p></div></div>
+        <div class="step"><span class="stepno">3</span><div class="step-body"><b>强制行动（三选一）</b><p class="sub">拿筹码 / 预留 / 购买，必须执行一项。</p></div></div>
+      </div>
+    </section>
+
+    <section class="rule-card">
+      <div class="rc-head"><span class="num">3</span><b>预留与购买</b></div>
+      <div class="rules-body-text">
+        <p><b>预留</b>：盘上有黄金时，预留市场或牌堆顶 1 张，同时拿 1 枚黄金（这是唯一获得黄金的方式）；上限 3 张。</p>
+        <p><b>购买</b>：用筹码 + 已购卡折扣支付；黄金可代付任意 1 枚，珍珠成本不可折扣；花费的筹码进布袋。</p>
+      </div>
+    </section>
+
+    <section class="rule-card">
+      <div class="rc-head"><span class="num">4</span><b>胜利 · 皇室 · 上限</b></div>
+      <div class="rules-body-text">
+        <p><b>胜利</b>：总声望 ≥ 20 / 王冠 ≥ 10 / 单色声望 ≥ 10，任一达成即胜。</p>
+        <p><b>皇室</b>：第 3、第 6 枚王冠时各选 1 张皇室卡，每人最多 2 张。</p>
+        <p><b>回合末</b>：筹码总数超过 10 须弃至 10，弃牌进布袋；购买后的卡牌能力立即结算。</p>
+      </div>
+    </section>
+
+    <section class="rule-card">
+      <div class="rc-head"><span class="num">5</span><b>卡牌能力（购买后立即结算）</b></div>
+      <div class="rules-body-text">
+        <p><b>再动</b>：本回合结束后额外行动一回合。<b>百搭</b>：叠放在一张带奖励的卡上，视为该色奖励。</p>
+        <p><b>拿同色</b>：从筹码盘拿 1 颗与卡牌奖励同色的筹码（没有则忽略）。<b>拿特权</b>：拿 1 个特权（没有则从对手拿）。</p>
+        <p><b>偷筹码</b>：从对手拿 1 颗宝石或珍珠，不能拿黄金。</p>
+      </div>
+    </section>
+    <div class="rules-foot">本页按规则引擎（sd_engine.dart）的实际判定整理</div>
+  </div>
+`;
+
+function setPage(page) {
+  document.body.classList.toggle('show-tokens', page === 'tokens');
+  document.querySelectorAll('.ptab').forEach(btn => {
+    const active = btn.dataset.page === page;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+}
+document.querySelectorAll('.ptab').forEach(btn => {
+  btn.addEventListener('click', () => setPage(btn.dataset.page));
+});
+document.getElementById('open-tokens')?.addEventListener('click', () => setPage('tokens'));
+if (params.get('view') !== 'rules') {
+  setPage(params.get('view') === 'tokens' ? 'tokens' : 'market');
+}
+</script>
+</body>
+</html>

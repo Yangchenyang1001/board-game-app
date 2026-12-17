@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=375"/>
+<title>MA 温和赛道 · 城市街景棋盘预览</title>
+<style>
+@font-face{font-family:'NotoSC';src:url('fonts/NotoSansSC-VF.ttf') format('truetype');font-weight:100 900;font-style:normal;font-display:block;}
+@font-face{font-family:'STHupo';src:url('fonts/STHUPO.TTF') format('truetype');font-display:block;}
+@font-face{font-family:'Cooper';src:url('fonts/COOPBL.TTF') format('truetype');font-display:block;}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;background:#d8c8aa;}
+body{font-family:'NotoSC',sans-serif;-webkit-font-smoothing:antialiased;}
+.stage{width:375px;height:812px;margin:0 auto;position:relative;overflow:hidden;background:#e8d5b4;}
+.stage svg{display:block;width:375px;height:812px;}
+body.export-board{background:#e8d5b4;}
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<script>
+const ink='#17130f';
+let P='mc';
+let umbUid=0;
+// 导出模式：?export=board 只渲染场景/赛道/起终点门，跳过站点圆点与数字
+const EXPORT=new URLSearchParams(location.search).get('export');
+
+// ── 共用棋盘坐标：8 列 × 4 行，温和面 31 站（0..29 普通站 + 30 终点占 2 格）──
+const COLS=[26,72,118,164,210,256.6,302.6,348];
+const ROWS=[162,258,354,450];
+const stations=[];
+for(let i=0;i<30;i++){
+  const row=Math.floor(i/8), off=i%8;
+  const col=row%2===0?off:7-off;
+  stations.push({i,x:COLS[col],y:ROWS[row]});
+}
+const finish={x:49,y:450};
+
+function mulberry32(a){
+  return function(){
+    a|=0; a=a+0x6D2B79F5|0;
+    let t=Math.imul(a^a>>>15,1|a);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+function blobPath(cx,cy,rx,ry,seed){
+  const r=mulberry32(seed*7919+13);
+  const n=12,pts=[];
+  for(let i=0;i<n;i++){
+    const a=(i/n)*Math.PI*2,k=0.82+0.34*r();
+    pts.push({x:cx+Math.cos(a)*rx*k,y:cy+Math.sin(a)*ry*k});
+  }
+  let d=`M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for(let i=0;i<n;i++){
+    const p0=pts[(i-1+n)%n],p1=pts[i],p2=pts[(i+1)%n],p3=pts[(i+2)%n];
+    const c1x=p1.x+(p2.x-p0.x)/6,c1y=p1.y+(p2.y-p0.y)/6;
+    const c2x=p2.x-(p3.x-p1.x)/6,c2y=p2.y-(p3.y-p1.y)/6;
+    d+=` C ${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d+' Z';
+}
+function smoothPath(pts,k=0.55){
+  let d=`M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for(let i=0;i<pts.length-1;i++){
+    const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+    const c1x=p1.x+(p2.x-p0.x)/6*k,c1y=p1.y+(p2.y-p0.y)/6*k;
+    const c2x=p2.x-(p3.x-p1.x)/6*k,c2y=p2.y-(p3.y-p1.y)/6*k;
+    d+=` C ${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+function starPath(cx,cy,r){
+  const pts=[];
+  for(let i=0;i<10;i++){
+    const a=-Math.PI/2+i*Math.PI/5, rr=(i%2===0?r:r*0.42);
+    pts.push([cx+Math.cos(a)*rr, cy+Math.sin(a)*rr]);
+  }
+  return 'M '+pts.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' L ')+' Z';
+}
+
+function defsSVG(){
+  return `<defs>
+    <filter id="${P}-wob" x="-12%" y="-12%" width="124%" height="124%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.032" numOctaves="2" seed="11" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="${P}-wob2" x="-15%" y="-15%" width="130%" height="130%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.055" numOctaves="2" seed="4" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.0" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="${P}-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.3"/></filter>
+    <filter id="${P}-grain" x="0" y="0" width="375" height="812" filterUnits="userSpaceOnUse">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" seed="3" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.10 0 0 0 0 0.08 0 0 0 0 0.05 0.9 0 0 0 -0.25"/>
+    </filter>
+    <filter id="${P}-stain" x="0" y="0" width="375" height="812" filterUnits="userSpaceOnUse">
+      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves="3" seed="5"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.14 0 0 0 0 0.10 0 0 0 0 0.05 0.8 0 0 0 -0.18"/>
+    </filter>
+    <linearGradient id="${P}-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7ecd6"/><stop offset="1" stop-color="#e8d1ab"/>
+    </linearGradient>
+    <radialGradient id="${P}-vig" cx="50%" cy="45%" r="75%">
+      <stop offset="55%" stop-color="#17130f" stop-opacity="0"/><stop offset="100%" stop-color="#17130f" stop-opacity=".36"/>
+    </radialGradient>
+    <pattern id="${P}-dots" width="6" height="6" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1" fill="#17130f"/>
+    </pattern>
+    <pattern id="${P}-tiles" width="24" height="18" patternUnits="userSpaceOnUse">
+      <path d="M0 0H24M0 9H24M0 0V9M12 9V18" stroke="#c9bba2" stroke-width=".7" opacity=".8" fill="none"/>
+    </pattern>
+    <pattern id="${P}-plaza" width="46" height="46" patternUnits="userSpaceOnUse">
+      <path d="M0 0H46M0 0V46" stroke="#c5b69c" stroke-width=".9" fill="none"/>
+      <path d="M23 0V46M0 23H46" stroke="#c5b69c" stroke-width="5" opacity=".18" fill="none"/>
+    </pattern>
+  </defs>`;
+}
+
+function sunSVG(x,y){
+  let rays='';
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6,r1=20,r2=i%2===0?27:24;
+    rays+=`<path d="M ${(x+Math.cos(a)*r1).toFixed(1)} ${(y+Math.sin(a)*r1).toFixed(1)} L ${(x+Math.cos(a)*r2).toFixed(1)} ${(y+Math.sin(a)*r2).toFixed(1)}" stroke="${ink}" stroke-width="1.5" stroke-linecap="round"/>`;
+  }
+  return `<g filter="url(#${P}-wob2)">${rays}
+    <circle cx="${x}" cy="${y}" r="15" fill="#eec35a" stroke="${ink}" stroke-width="1.8"/>
+    <path d="M ${x-8} ${y-4} q 4 -4 8 0 M ${x-2} ${y-6} q 4 -3 8 0" fill="none" stroke="#f8e3a6" stroke-width="1.4" opacity=".8"/>
+  </g>`;
+}
+function cloud(x,y,s){
+  return `<g transform="translate(${x},${y}) scale(${s})" filter="url(#${P}-wob2)" opacity=".92">
+    <path d="M -22 4 Q -28 -6 -14 -8 Q -12 -18 2 -16 Q 10 -22 20 -12 Q 30 -10 26 2 Q 22 8 10 7 L -14 7 Q -20 7 -22 4 Z" fill="#fbf4e4" stroke="${ink}" stroke-width="1.4"/>
+    <path d="M -10 -6 q 6 -5 12 0 M 6 -2 q 5 -4 10 0" fill="none" stroke="${ink}" stroke-width=".7" opacity=".35"/>
+  </g>`;
+}
+function skySVG(){
+  let s=`<rect width="375" height="812" fill="url(#${P}-sky)"/>`;
+  s+=sunSVG(333,34);
+  s+=cloud(58,42,1);
+  s+=cloud(238,28,0.78);
+  s+=`<rect width="375" height="140" fill="url(#${P}-dots)" opacity=".08"/>`;
+  return s;
+}
+function skylineSVG(){
+  const base=140;
+  const b=[[0,42,'#cbb693'],[30,34,'#b9a989'],[58,40,'#d6c3a1'],[92,30,'#b0b3a6'],[118,38,'#c9b795'],[150,26,'#b6aa91'],[240,34,'#c4b291'],[270,28,'#a8b1aa'],[294,38,'#d2bf9f'],[326,32,'#b8ac92'],[352,30,'#c9b89a']];
+  let s='';
+  for(const [x,w,c] of b){
+    const h=36+((x*37)%56);
+    const top=base-h;
+    s+=`<rect x="${x}" y="${top}" width="${w}" height="${h}" fill="${c}" stroke="#5a5040" stroke-width=".7" opacity=".92"/>`;
+    for(let wy=top+6;wy<base-6;wy+=9){
+      for(let wx=x+5;wx<x+w-4;wx+=8){
+        s+=`<rect x="${wx}" y="${wy}" width="3.2" height="4.4" fill="#f4ead6" opacity=".5"/>`;
+      }
+    }
+  }
+  return s;
+}
+
+function groundSVG(){
+  let s=`<rect x="0" y="139" width="375" height="673" fill="#eae1cf"/>`;
+  s+=`<rect x="0" y="139" width="375" height="673" fill="url(#${P}-tiles)" opacity=".75"/>`;
+  s+=`<rect x="0" y="472" width="375" height="340" fill="#ede4d2"/>`;
+  s+=`<rect x="0" y="472" width="375" height="340" fill="url(#${P}-plaza)" opacity=".8"/>`;
+  return s;
+}
+
+function awning(x,y,w,cols,h){
+  const n=Math.max(3,Math.round(w/13));
+  const bw=w/n;
+  let s='';
+  for(let i=0;i<n;i++){
+    const c=i%2===0?cols[0]:cols[1];
+    s+=`<path d="M ${(x+i*bw).toFixed(1)} ${y} h ${bw.toFixed(1)} v ${(h-2).toFixed(1)} q ${(-bw/2).toFixed(1)} ${(h*0.55).toFixed(1)} ${(-bw).toFixed(1)} 0 Z" fill="${c}" stroke="${ink}" stroke-width="1.05" stroke-linejoin="round"/>`;
+  }
+  s+=`<path d="M ${x-0.5} ${y+0.5} H ${x+w+0.5}" stroke="${ink}" stroke-width="1.3"/>`;
+  return s;
+}
+function windows(x0,y0,w,h,cols,rows,o){
+  o=o||{};
+  if(cols<=0||rows<=0||w<8||h<4) return '';
+  const gx=3.2,gy=2.2,gapX=4,gapY=2.5;
+  const cw=(w-gx*2-(cols-1)*gapX)/cols;
+  const ch=(h-gy*2-(rows-1)*gapY)/rows;
+  if(cw<3||ch<2.2) return '';
+  let s='';
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const wx=x0+gx+c*(cw+gapX), wy=y0+gy+r*(ch+gapY);
+      const lit=((r*3+c*5+(o.seed||0))%7===0);
+      s+=`<rect x="${wx.toFixed(1)}" y="${wy.toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" fill="${lit?'#f0cd6a':'#f3e9d4'}" stroke="${ink}" stroke-width=".9"/>`;
+      if(cw>4&&ch>3){
+        s+=`<path d="M ${(wx+cw/2).toFixed(1)} ${wy.toFixed(1)} v ${ch.toFixed(1)} M ${wx.toFixed(1)} ${(wy+ch/2).toFixed(1)} h ${cw.toFixed(1)}" stroke="${ink}" stroke-width=".5" opacity=".55"/>`;
+      }
+    }
+  }
+  return s;
+}
+function building(o){
+  const {x,baseY,w,h,body,bodyD,roof,roofD,sign,aw,awSign='#f3e7cf',rows=1,cols=3,seed=0,gable=false,doorSide='right',trim='#f0e4cc',signSize=7.4}=o;
+  const top=baseY-h;
+  let s='';
+  s+=`<rect x="${x+3}" y="${top+4}" width="${w}" height="${h}" fill="#1a140d" opacity=".17"/>`;
+  s+=`<rect x="${x}" y="${top}" width="${w}" height="${h}" fill="${body}" stroke="${ink}" stroke-width="2"/>`;
+  s+=`<rect x="${x+w-8}" y="${top+1.5}" width="6" height="${h-2}" fill="${bodyD}" opacity=".55"/>`;
+  if(gable){
+    s+=`<path d="M ${x-4} ${top+1} L ${x+w/2} ${top-13} L ${x+w+4} ${top+1} Z" fill="${roof}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`;
+    s+=`<path d="M ${x+w/2} ${top-13} V ${top+1}" stroke="${roofD}" stroke-width="1" opacity=".7"/>`;
+  }else{
+    s+=`<rect x="${x-2}" y="${top-6}" width="${w+4}" height="8" rx="1" fill="${roof}" stroke="${ink}" stroke-width="2"/>`;
+    s+=`<path d="M ${x} ${top-2} H ${x+w}" stroke="${roofD}" stroke-width="1.2" opacity=".75"/>`;
+  }
+  const gfTop=baseY-22;
+  const winTop=top+4;
+  const winH=gfTop-9-winTop;
+  if(winH>5) s+=windows(x+1,winTop,w-2,winH,cols,rows,{seed:seed});
+  s+=`<rect x="${x+3}" y="${gfTop}" width="${w-6}" height="19" fill="${trim}" stroke="${ink}" stroke-width="1.2"/>`;
+  const sbY=gfTop-8;
+  s+=`<rect x="${x+4}" y="${sbY}" width="${w-8}" height="10" fill="${awSign}" stroke="${ink}" stroke-width="1.2"/>`;
+  s+=`<text x="${(x+w/2).toFixed(1)}" y="${(sbY+7.2).toFixed(1)}" text-anchor="middle" font-family="STHupo" font-size="${signSize}" fill="${ink}" letter-spacing=".4">${sign}</text>`;
+  if(aw) s+=awning(x+5,gfTop+4,w-10,aw,7.5);
+  const doorW=9;
+  const dx=doorSide==='left'?x+7:x+w-4-doorW-3;
+  s+=`<rect x="${dx}" y="${gfTop+11}" width="${doorW}" height="8" fill="${bodyD}" stroke="${ink}" stroke-width="1.1"/>`;
+  s+=`<rect x="${dx+1.2}" y="${gfTop+12.2}" width="${doorW-2.4}" height="2.6" fill="#f3e9d4" opacity=".7"/>`;
+  if(w>50){
+    const shx=doorSide==='left'?x+w-27:x+9;
+    s+=`<rect x="${shx}" y="${gfTop+11}" width="16" height="8" fill="#dbe7e2" stroke="${ink}" stroke-width="1.1"/>`;
+    s+=`<path d="M ${shx+8} ${gfTop+11} v 8 M ${shx} ${gfTop+15} h 16" stroke="${ink}" stroke-width=".55" opacity=".6"/>`;
+  }
+  return s;
+}
+function clockTower(x,baseY,w,h,body,roof){
+  const top=baseY-h, cx=x+w/2;
+  let s='';
+  s+=`<rect x="${x+3}" y="${top+4}" width="${w}" height="${h}" fill="#1a140d" opacity=".17"/>`;
+  s+=`<rect x="${x}" y="${top}" width="${w}" height="${h}" fill="${body}" stroke="${ink}" stroke-width="2"/>`;
+  s+=`<rect x="${x+w-8}" y="${top+1.5}" width="6" height="${h-2}" fill="#c9b792" opacity=".65"/>`;
+  s+=`<path d="M ${x-3} ${top+1} L ${cx} ${top-19} L ${x+w+3} ${top+1} Z" fill="${roof}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>`;
+  s+=`<path d="M ${cx} ${top-19} V ${top+1} M ${x+8} ${top-8} L ${cx} ${top-19} M ${x+w-8} ${top-8} L ${cx} ${top-19}" stroke="#7b3424" stroke-width="1" opacity=".6"/>`;
+  s+=`<path d="M ${cx} ${top-19} V ${top-31}" stroke="${ink}" stroke-width="1.6"/>`;
+  s+=`<path d="M ${cx} ${top-31} l 10 3 l -10 4 Z" fill="#e8b93f" stroke="${ink}" stroke-width="1.1"/>`;
+  const ccy=top+20;
+  s+=`<circle cx="${cx}" cy="${ccy}" r="10.5" fill="#f6ecd8" stroke="${ink}" stroke-width="1.8"/>`;
+  s+=`<circle cx="${cx}" cy="${ccy}" r="8.2" fill="none" stroke="${ink}" stroke-width=".7" opacity=".5"/>`;
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6,r1=7.2,r2=9;
+    s+=`<path d="M ${(cx+Math.sin(a)*r1).toFixed(1)} ${(ccy-Math.cos(a)*r1).toFixed(1)} L ${(cx+Math.sin(a)*r2).toFixed(1)} ${(ccy-Math.cos(a)*r2).toFixed(1)}" stroke="${ink}" stroke-width=".9"/>`;
+  }
+  s+=`<path d="M ${cx} ${ccy} L ${cx+4.4} ${ccy-3.4} M ${cx} ${ccy} L ${cx-1.6} ${ccy-6.2}" stroke="${ink}" stroke-width="1.5" stroke-linecap="round"/>`;
+  s+=`<circle cx="${cx}" cy="${ccy}" r="1.4" fill="${ink}"/>`;
+  if(h>70) s+=windows(x+4,top+34,w-8,18,3,1,{seed:5});
+  const gfTop=baseY-24;
+  s+=`<rect x="${x+3}" y="${gfTop}" width="${w-6}" height="21" fill="#f0e4cc" stroke="${ink}" stroke-width="1.3"/>`;
+  s+=`<rect x="${x+3}" y="${gfTop-9}" width="${w-6}" height="10" fill="#f3e7cf" stroke="${ink}" stroke-width="1.2"/>`;
+  s+=`<text x="${cx}" y="${gfTop-1.3}" text-anchor="middle" font-family="STHupo" font-size="7.4" fill="${ink}" letter-spacing=".5">温和英里</text>`;
+  s+=`<path d="M ${cx-5} ${baseY-3} V ${gfTop+10} Q ${cx} ${gfTop+5} ${cx+5} ${gfTop+10} V ${baseY-3} Z" fill="#7a5638" stroke="${ink}" stroke-width="1.3"/>`;
+  s+=`<path d="M ${cx} ${gfTop+8} V ${baseY-3}" stroke="${ink}" stroke-width=".8" opacity=".45"/>`;
+  return s;
+}
+function buildingsSVG(){
+  let s='';
+  // 顶排（左上留空给起点牌楼）
+  s+=building({x:88,baseY:139,w:72,h:62,body:'#3b7d77',bodyD:'#275a55',roof:'#8c3f2a',roofD:'#6a2c1b',sign:'咖啡',aw:['#e8b93f','#f4ead6'],rows:2,cols:4,seed:2});
+  s+=clockTower(168,139,44,92,'#ecd9b8','#a8442c');
+  s+=building({x:220,baseY:139,w:64,h:68,body:'#4a6da8',bodyD:'#344d7d',roof:'#2e3f5c',roofD:'#1f2b3e',sign:'书店',aw:['#e8b93f','#f4ead6'],rows:2,cols:3,seed:3});
+  s+=building({x:292,baseY:139,w:70,h:64,body:'#d1a35e',bodyD:'#a97c3e',roof:'#7a4a2f',roofD:'#57301c',sign:'面包房',aw:['#b3502f','#f4ead6'],rows:2,cols:3,seed:4,gable:true});
+  // 行 0 / 行 1 之间
+  s+=building({x:52,baseY:235,w:58,h:44,body:'#5d8a5a',bodyD:'#3e5f3c',roof:'#3f4d3a',roofD:'#2a3427',sign:'杂货',aw:['#e8b93f','#f4ead6'],rows:1,cols:3,seed:6});
+  s+=building({x:124,baseY:235,w:54,h:42,body:'#d2a05f',bodyD:'#a87d44',roof:'#7b4a2f',roofD:'#5a321c',sign:'洗衣',aw:['#2f7d78','#f4ead6'],rows:1,cols:2,seed:7,gable:true});
+  s+=building({x:206,baseY:235,w:42,h:34,body:'#3f7d7a',bodyD:'#2a5a57',roof:'#263f3b',roofD:'#182c29',sign:'报亭',aw:['#e8b93f','#f4ead6'],rows:0,cols:2,seed:8});
+  // 行 1 / 行 2 之间
+  s+=building({x:52,baseY:331,w:62,h:44,body:'#e2cfa9',bodyD:'#c2ab80',roof:'#7a4a2f',roofD:'#57301c',sign:'甜品',aw:['#e8b93f','#f4ead6'],rows:1,cols:3,seed:9});
+  s+=building({x:120,baseY:331,w:58,h:44,body:'#b85f3e',bodyD:'#8a4027',roof:'#6e3722',roofD:'#4f2414',sign:'旅店',aw:['#2f7d78','#f4ead6'],rows:1,cols:3,seed:10,gable:true});
+  s+=building({x:188,baseY:331,w:74,h:44,body:'#d9c7a3',bodyD:'#b7a27c',roof:'#3a5a78',roofD:'#274058',sign:'图书馆',aw:['#4a6da8','#f4ead6'],rows:1,cols:4,seed:11});
+  // 行 2 / 行 3 之间（左侧留给终点牌楼）
+  s+=building({x:106,baseY:427,w:54,h:42,body:'#d2a05f',bodyD:'#a87d44',roof:'#7a4a2f',roofD:'#57301c',sign:'邮局',aw:['#b3502f','#f4ead6'],rows:1,cols:2,seed:12});
+  s+=building({x:172,baseY:427,w:58,h:44,body:'#e2cfa9',bodyD:'#c2ab80',roof:'#8c3f2a',roofD:'#6a2c1b',sign:'旅馆',aw:['#2f7d78','#f4ead6'],rows:1,cols:3,seed:13,gable:true});
+  s+=building({x:246,baseY:427,w:56,h:38,body:'#3f7d7a',bodyD:'#2a5a57',roof:'#263f3b',roofD:'#182c29',sign:'咖啡',aw:['#e8b93f','#f4ead6'],rows:1,cols:2,seed:14});
+  return s;
+}
+
+function roadSVG(){
+  const pts=stations.concat([finish]);
+  const d=smoothPath(pts,0.55);
+  let s='';
+  s+=`<path d="${d}" transform="translate(0 4)" fill="none" stroke="#2a2118" stroke-width="46" stroke-linecap="round" stroke-linejoin="round" opacity=".26" filter="url(#${P}-blur)"/>`;
+  s+=`<path d="${d}" fill="none" stroke="${ink}" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>`;
+  s+=`<path d="${d}" fill="none" stroke="#f1e8d4" stroke-width="39" stroke-linecap="round" stroke-linejoin="round"/>`;
+  s+=`<path d="${d}" fill="none" stroke="${ink}" stroke-width="35" stroke-linecap="round" stroke-linejoin="round"/>`;
+  s+=`<path d="${d}" fill="none" stroke="#4a5059" stroke-width="31" stroke-linecap="round" stroke-linejoin="round"/>`;
+  s+=`<path d="${d}" fill="none" stroke="#5a616c" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" opacity=".5"/>`;
+  s+=`<path d="${d}" fill="none" stroke="#f2ead8" stroke-width="1.4" stroke-dasharray="3.4 8.4" stroke-linecap="round" opacity=".9"/>`;
+  // curb joints (small ticks along the pale curb band)
+  s+=`<path d="${d}" fill="none" stroke="#c7b89e" stroke-width="39" stroke-dasharray="1.5 17" stroke-linecap="butt" opacity=".55"/>`;
+  return s;
+}
+function crosswalk(x,y){
+  let s='<g>';
+  for(let k=-2;k<=2;k++){
+    s+=`<rect x="${(x+k*4.8-1.3).toFixed(1)}" y="${y-12}" width="2.6" height="24" fill="#f3ecdc" opacity=".88"/>`;
+  }
+  return s+'</g>';
+}
+function manhole(x,y){
+  return `<g transform="translate(${x},${y})">
+    <circle r="4.4" fill="#343941" stroke="#22262c" stroke-width="1"/>
+    <circle r="2.9" fill="none" stroke="#606772" stroke-width=".8" stroke-dasharray="1.6 2.2"/>
+    <path d="M -2.2 0 H 2.2 M 0 -2.2 V 2.2" stroke="#606772" stroke-width=".7"/>
+  </g>`;
+}
+
+function tree(x,y,s,seed){
+  s=s==null?1:s; seed=seed==null?1:seed;
+  const rnd=mulberry32(seed*99+7);
+  let s_tree=`<g transform="translate(${x},${y}) scale(${s})">
+    <ellipse cx="4" cy="2" rx="23" ry="6" fill="#1a140d" opacity=".2"/>
+    <ellipse cx="0" cy="0" rx="19" ry="5.5" fill="#d9cbb0" stroke="${ink}" stroke-width="1.4"/>
+    <ellipse cx="0" cy="-1" rx="15" ry="4" fill="#5a4633"/>
+    <path d="M -2.4 0 L -1.8 -20 L -4.6 -34 M 2.4 0 L 1.8 -18 L 4.2 -31" fill="none" stroke="#6b4a2f" stroke-width="5.2" stroke-linecap="round"/>
+    <path d="M -2.4 0 L -1.8 -20 L -4.6 -34 M 2.4 0 L 1.8 -18 L 4.2 -31" fill="none" stroke="${ink}" stroke-width="1.2" stroke-linecap="round" opacity=".55"/>
+    <g filter="url(#${P}-wob2)">
+      <path d="${blobPath(0,-38,24,20,seed)}" fill="#3f6a3e" stroke="${ink}" stroke-width="2.1"/>
+      <path d="${blobPath(-7,-42,14,11,seed+1)}" fill="#5c8a4d" opacity=".85"/>
+      <path d="${blobPath(9,-31,11,8,seed+2)}" fill="#2f5232" opacity=".55"/>
+    </g>`;
+  for(let i=0;i<4;i++){
+    const ax=(rnd()*2-1)*15, ay=-38+(rnd()*2-1)*9;
+    s_tree+=`<circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="1.1" fill="#f0cf6a" opacity=".8"/>`;
+  }
+  s_tree+=`</g>`;
+  return s_tree;
+}
+function lamp(x,y,s,dir){
+  s=s==null?1:s; dir=dir==null?1:dir;
+  return `<g transform="translate(${x},${y}) scale(${s})">
+    <ellipse cx="2" cy="1.5" rx="7" ry="2.2" fill="#1a140d" opacity=".22"/>
+    <rect x="-1.7" y="-42" width="3.4" height="42" fill="#2e3b36" stroke="${ink}" stroke-width="1.3"/>
+    <path d="M 0 -42 Q ${dir*9} -48 ${dir*14} -42" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="${dir>0?10:-18}" y="-40" width="8" height="8" rx="2.6" fill="#f0cf6a" stroke="${ink}" stroke-width="1.3"/>
+    <circle cx="${dir>0?14:-14}" cy="-36" r="2" fill="#fff5c8" opacity=".85"/>
+    <rect x="-4.5" y="-3" width="9" height="3.5" rx="1" fill="#2e3b36" stroke="${ink}" stroke-width="1"/>
+  </g>`;
+}
+function hydrant(x,y,s){
+  s=s==null?1:s;
+  return `<g transform="translate(${x},${y}) scale(${s})">
+    <ellipse cx="1.5" cy="1" rx="6" ry="2" fill="#1a140d" opacity=".22"/>
+    <rect x="-3.4" y="-10" width="6.8" height="10" rx="1.5" fill="#b3502f" stroke="${ink}" stroke-width="1.2"/>
+    <path d="M -3.4 -7 H -6 V -4 H -3.4 M 3.4 -7 H 6 V -4 H 3.4" fill="#b3502f" stroke="${ink}" stroke-width="1.1"/>
+    <path d="M -2.6 -10 Q 0 -14 2.6 -10 Z" fill="#b3502f" stroke="${ink}" stroke-width="1.1"/>
+    <circle cx="0" cy="-11" r="1.5" fill="#e8b93f" stroke="${ink}" stroke-width=".7"/>
+  </g>`;
+}
+function trafficLight(x,y,s){
+  s=s==null?1:s;
+  return `<g transform="translate(${x},${y}) scale(${s})">
+    <ellipse cx="2" cy="1" rx="6" ry="2" fill="#1a140d" opacity=".25"/>
+    <rect x="-1.5" y="-44" width="3" height="44" fill="#2e3b36" stroke="${ink}" stroke-width="1.2"/>
+    <rect x="-7" y="-62" width="14" height="22" rx="3" fill="#2b2620" stroke="${ink}" stroke-width="1.6"/>
+    <circle cx="0" cy="-56.5" r="3.2" fill="#a9442f" stroke="${ink}" stroke-width="1"/>
+    <circle cx="0" cy="-51" r="3.2" fill="#d3a13d" stroke="${ink}" stroke-width="1"/>
+    <circle cx="0" cy="-45.5" r="3.2" fill="#5aa45f" stroke="${ink}" stroke-width="1"/>
+    <circle cx="-1" cy="-46.4" r="1" fill="#e6f2c8" opacity=".9"/>
+  </g>`;
+}
+function bench(x,y,s,flip){
+  s=s==null?1:s; flip=flip==null?1:flip;
+  return `<g transform="translate(${x},${y}) scale(${s*flip},${s})">
+    <ellipse cx="2" cy="2" rx="20" ry="4" fill="#1a140d" opacity=".2"/>
+    <rect x="-18" y="-13" width="36" height="4" rx="1" fill="#a56f3d" stroke="${ink}" stroke-width="1.2"/>
+    <path d="M -16 -13 V -22 M 16 -13 V -22" stroke="${ink}" stroke-width="2"/>
+    <rect x="-18" y="-25" width="36" height="4" rx="1" fill="#a56f3d" stroke="${ink}" stroke-width="1.2"/>
+    <path d="M -15 -9 V 0 M 15 -9 V 0 M -13 -4 H 13" stroke="${ink}" stroke-width="2" fill="none"/>
+  </g>`;
+}
+function flowerBed(x,y,s,seed){
+  const rnd=mulberry32(seed*31+5);
+  const cols=['#e8b93f','#e87a5a','#f4ead6','#d78fb0'];
+  let fl='';
+  for(let i=0;i<9;i++){
+    const fx=(rnd()*2-1)*22, fy=(rnd()*2-1)*6;
+    fl+=`<circle cx="${fx.toFixed(1)}" cy="${fy.toFixed(1)}" r="1.5" fill="${cols[i%cols.length]}" stroke="${ink}" stroke-width=".5"/>`;
+  }
+  return `<g transform="translate(${x},${y}) scale(${s})">
+    <ellipse cx="2" cy="2" rx="28" ry="8" fill="#1a140d" opacity=".14"/>
+    <ellipse cx="0" cy="0" rx="27" ry="9" fill="#5a7a45" stroke="${ink}" stroke-width="1.6"/>
+    <ellipse cx="0" cy="-1" rx="22" ry="6.5" fill="#4a6a3a"/>
+    ${fl}
+  </g>`;
+}
+function pigeon(x,y,s,flip){
+  s=s==null?1:s; flip=flip==null?1:flip;
+  return `<g transform="translate(${x},${y}) scale(${s*flip},${s})">
+    <ellipse cx="0" cy="1" rx="6" ry="2" fill="#1a140d" opacity=".2"/>
+    <path d="M -6 0 Q -6 -5 0 -6 Q 5 -7 6 -3 Q 9 -3 10 -1 Q 6 2 1 2 Q -3 2 -6 0 Z" fill="#d8d2c4" stroke="${ink}" stroke-width=".9"/>
+    <circle cx="5" cy="-4" r=".7" fill="${ink}"/>
+    <path d="M 0 1 V 4 M 3 1 V 4" stroke="${ink}" stroke-width=".8"/>
+  </g>`;
+}
+
+function fountain(cx,cy,s){
+  s=s==null?1:s;
+  let o=`<g transform="translate(${cx},${cy}) scale(${s})">`;
+  o+=`<ellipse cx="4" cy="12" rx="72" ry="20" fill="#1a140d" opacity=".18" filter="url(#${P}-blur)"/>`;
+  o+=`<ellipse cx="0" cy="0" rx="70" ry="25" fill="#f1e8d5" stroke="${ink}" stroke-width="2.2"/>`;
+  o+=`<ellipse cx="0" cy="-2" rx="61" ry="20" fill="#4e7c85" stroke="${ink}" stroke-width="1.8"/>`;
+  o+=`<path d="M -42 -4 q 9 -4 18 0 M 8 4 q 12 -4 24 0 M -20 8 q 8 -3 16 0 M 26 -9 q 7 -3 14 0" fill="none" stroke="#cfe3da" stroke-width="1.2" opacity=".8" stroke-linecap="round"/>`;
+  o+=`<rect x="-9" y="-52" width="18" height="50" fill="#e9dec8" stroke="${ink}" stroke-width="2"/>`;
+  o+=`<ellipse cx="0" cy="-52" rx="24" ry="7.5" fill="#f1e8d5" stroke="${ink}" stroke-width="2"/>`;
+  o+=`<ellipse cx="0" cy="-54" rx="18" ry="4.6" fill="#4e7c85" stroke="${ink}" stroke-width="1.3"/>`;
+  o+=`<rect x="-5" y="-74" width="10" height="22" fill="#e9dec8" stroke="${ink}" stroke-width="1.7"/>`;
+  o+=`<ellipse cx="0" cy="-74" rx="14" ry="4.5" fill="#f1e8d5" stroke="${ink}" stroke-width="1.6"/>`;
+  o+=`<path d="${starPath(0,-86,7)}" fill="#e8b93f" stroke="${ink}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  o+=`<path d="M -14 -70 Q -32 -52 -38 -6 M 14 -70 Q 32 -52 38 -6 M 0 -88 Q -8 -68 -8 -50 M 0 -88 Q 10 -66 10 -48" fill="none" stroke="#d9ebe4" stroke-width="1.5" stroke-linecap="round" opacity=".75"/>`;
+  o+=`<circle cx="-38" cy="-4" r="1.5" fill="#d9ebe4"/><circle cx="38" cy="-4" r="1.5" fill="#d9ebe4"/>`;
+  o+=`<path d="M -52 -12 Q -30 4 0 -4" fill="none" stroke="#f6efdf" stroke-width="1.4" opacity=".75"/>`;
+  return o+`</g>`;
+}
+function cafeSet(x,y,s){
+  s=s==null?1:s;
+  const id='umb'+(++umbUid);
+  const n=6,w=52;
+  let stripes='';
+  for(let i=0;i<n;i++){
+    stripes+=`<rect x="${(-26+i*(w/n)).toFixed(1)}" y="-64" width="${(w/n+0.3).toFixed(1)}" height="28" fill="${i%2===0?'#e8b93f':'#f4ead6'}"/>`;
+  }
+  return `<g transform="translate(${x},${y}) scale(${s})">
+    <ellipse cx="3" cy="1" rx="25" ry="5" fill="#1a140d" opacity=".18"/>
+    <rect x="-1" y="-44" width="2" height="44" fill="#6b4a2f" stroke="${ink}" stroke-width="1"/>
+    <defs><clipPath id="${id}"><ellipse cx="0" cy="-50" rx="26" ry="12"/></clipPath></defs>
+    <g clip-path="url(#${id})">${stripes}</g>
+    <ellipse cx="0" cy="-50" rx="26" ry="12" fill="none" stroke="${ink}" stroke-width="1.8"/>
+    <path d="M -26 -50 Q -16 -43 -7 -48 M 0 -50 Q 7 -43 14 -48 M 14 -48 Q 21 -43 26 -50" fill="none" stroke="${ink}" stroke-width="1.2" opacity=".85"/>
+    <path d="M 0 -62 V -50" stroke="${ink}" stroke-width="1.2"/>
+    <ellipse cx="0" cy="-24" rx="11" ry="3.6" fill="#f4ead6" stroke="${ink}" stroke-width="1.3"/>
+    <path d="M 0 -20.5 V -2 M -6 -2 H 6" stroke="${ink}" stroke-width="1.8"/>
+    <circle cx="-16" cy="-8" r="4.2" fill="#b3502f" stroke="${ink}" stroke-width="1.1"/>
+    <path d="M -16 -12 V -2" stroke="${ink}" stroke-width="1"/>
+  </g>`;
+}
+function streetSign(x,y,s){
+  s=s==null?1:s;
+  return `<g transform="translate(${x},${y}) scale(${s})">
+    <ellipse cx="1" cy="1" rx="6" ry="2" fill="#1a140d" opacity=".22"/>
+    <rect x="-1.4" y="-52" width="2.8" height="52" fill="#2e3b36" stroke="${ink}" stroke-width="1.2"/>
+    <rect x="-2" y="-70" width="58" height="19" rx="2" fill="#2e6b55" stroke="${ink}" stroke-width="1.7"/>
+    <rect x="-0.5" y="-67.5" width="55" height="14" rx="1" fill="none" stroke="#f4ead6" stroke-width=".7" opacity=".8"/>
+    <text x="27" y="-57.2" text-anchor="middle" font-family="STHupo" font-size="8.2" fill="#f6ecd8" letter-spacing="1">温和英里</text>
+    <rect x="-1" y="-90" width="42" height="11" rx="2" fill="#f4ead6" stroke="${ink}" stroke-width="1.4"/>
+    <text x="20" y="-82" text-anchor="middle" font-family="Cooper" font-size="6.4" fill="${ink}" letter-spacing=".8">MILD MILE</text>
+  </g>`;
+}
+
+function startGate(){
+  const cx=26,base=172;
+  let s=`<ellipse cx="${cx+3}" cy="${base+2}" rx="27" ry="6" fill="#1a140d" opacity=".25"/>`;
+  s+=`<rect x="${cx-21}" y="${base-46}" width="5" height="46" fill="#2f5c4b" stroke="${ink}" stroke-width="1.5"/>`;
+  s+=`<rect x="${cx+16}" y="${base-46}" width="5" height="46" fill="#2f5c4b" stroke="${ink}" stroke-width="1.5"/>`;
+  s+=`<path d="M ${cx+21} ${base-46} v -10 l 9 3 l -9 3 Z" fill="#b3502f" stroke="${ink}" stroke-width="1"/>`;
+  s+=`<path d="M ${cx-18.5} ${base-46} v -10 l -9 3 l 9 3 Z" fill="#e8b93f" stroke="${ink}" stroke-width="1"/>`;
+  s+=`<rect x="${cx-25}" y="${base-66}" width="50" height="20" rx="2" fill="#f4ead6" stroke="${ink}" stroke-width="1.9"/>`;
+  s+=`<rect x="${cx-22}" y="${base-63}" width="44" height="14" fill="none" stroke="#e8b93f" stroke-width="1" opacity=".9"/>`;
+  s+=`<text x="${cx}" y="${base-52}" text-anchor="middle" font-family="STHupo" font-size="11" fill="${ink}" letter-spacing="1.5">起点</text>`;
+  s+=`<path d="M ${cx-25} ${base-56} l 2.8 -5 l 2.8 5 Z M ${cx+19.4} ${base-56} l 2.8 -5 l 2.8 5 Z" fill="#e8b93f" stroke="${ink}" stroke-width=".9"/>`;
+  return s;
+}
+function finishGate(){
+  const cx=49,base=470;
+  let s=`<ellipse cx="${cx+3}" cy="${base+2}" rx="48" ry="8" fill="#1a140d" opacity=".22"/>`;
+  s+=`<rect x="${cx-40}" y="${base-70}" width="6" height="70" fill="#2f5c4b" stroke="${ink}" stroke-width="1.6"/>`;
+  s+=`<rect x="${cx+34}" y="${base-70}" width="6" height="70" fill="#2f5c4b" stroke="${ink}" stroke-width="1.6"/>`;
+  s+=`<rect x="${cx-44}" y="${base-96}" width="88" height="27" rx="3" fill="#f4ead6" stroke="${ink}" stroke-width="2"/>`;
+  for(let i=0;i<11;i++){
+    const xx=cx-42+i*8;
+    s+=`<rect x="${xx}" y="${base-94}" width="4" height="4" fill="${i%2===0?ink:'#f4ead6'}"/>`;
+    s+=`<rect x="${xx+4}" y="${base-94}" width="4" height="4" fill="${i%2===0?'#f4ead6':ink}"/>`;
+  }
+  s+=`<text x="${cx}" y="${base-79}" text-anchor="middle" font-family="STHupo" font-size="12" fill="${ink}" letter-spacing="2">终点</text>`;
+  s+=`<text x="${cx}" y="${base-70.5}" text-anchor="middle" font-family="Cooper" font-size="5.2" fill="${ink}" letter-spacing="1.2">FINISH</text>`;
+  s+=`<path d="M ${cx-37} ${base-96} v -10 l 9 3 l -9 3 Z" fill="#e8b93f" stroke="${ink}" stroke-width="1"/>`;
+  s+=`<path d="M ${cx+37} ${base-96} v -10 l -9 3 l 9 3 Z" fill="#b3502f" stroke="${ink}" stroke-width="1"/>`;
+  return s;
+}
+function finishCheck(){
+  let s='';
+  for(let r=0;r<4;r++){
+    for(let c=0;c<4;c++){
+      s+=`<rect x="${43+c*3}" y="${435+r*8}" width="3" height="8" fill="${(r+c)%2===0?'#f4ead6':ink}"/>`;
+    }
+  }
+  s+=`<rect x="43" y="435" width="12" height="32" fill="none" stroke="${ink}" stroke-width="1"/>`;
+  return s;
+}
+function markersSVG(){
+  let s='';
+  stations.forEach(t=>{
+    s+=`<circle cx="${t.x+1.1}" cy="${t.y+1.7}" r="8.6" fill="#17130f" opacity=".26"/>`;
+    s+=`<circle cx="${t.x}" cy="${t.y}" r="8.6" fill="#f5ecd8" stroke="${ink}" stroke-width="1.6"/>`;
+    s+=`<circle cx="${t.x}" cy="${t.y}" r="6.4" fill="none" stroke="#e8b93f" stroke-width="1.1" opacity=".9"/>`;
+    s+=`<text x="${t.x}" y="${t.y+3.3}" text-anchor="middle" font-family="Cooper" font-size="9.6" fill="${ink}">${t.i}</text>`;
+  });
+  return s;
+}
+
+function midPropsSVG(){
+  let s='';
+  s+=tree(274,233,0.78,11);
+  s+=lamp(312,233,0.75,1);
+  s+=hydrant(118,233,0.85);
+  s+=tree(286,329,0.78,12);
+  s+=lamp(316,328,0.70,1);
+  s+=lamp(165,426,0.72,1);
+  s+=tree(314,425,0.62,14);
+  s+=hydrant(238,425,0.8);
+  return s;
+}
+function railingSVG(){
+  let s=`<rect x="0" y="792" width="375" height="20" fill="#e9dfcc"/>`;
+  for(let x=6;x<375;x+=13){
+    s+=`<rect x="${x}" y="797" width="5" height="11" rx="2" fill="#f5ecda" stroke="${ink}" stroke-width=".7"/>`;
+  }
+  s+=`<rect x="0" y="789" width="375" height="5" fill="#f4ead6" stroke="${ink}" stroke-width="1.2"/>`;
+  s+=`<rect x="0" y="792" width="375" height="2" fill="#c9bca3"/>`;
+  return s;
+}
+function plazaSVG(){
+  let s='';
+  s+=fountain(188,592,1);
+  s+=tree(50,552,0.95,21);
+  s+=tree(325,552,0.95,22);
+  s+=tree(50,768,0.95,23);
+  s+=bench(104,640,0.9,1);
+  s+=bench(272,640,0.9,-1);
+  s+=flowerBed(140,678,0.8,31);
+  s+=flowerBed(198,688,0.74,32);
+  s+=cafeSet(268,736,0.95);
+  s+=cafeSet(322,748,0.9);
+  s+=streetSign(40,652,0.95);
+  s+=trafficLight(356,570,0.8);
+  s+=lamp(140,772,0.9,1);
+  s+=pigeon(150,636,1,1);
+  s+=pigeon(238,660,0.9,-1);
+  s+=pigeon(178,664,0.85,1);
+  s+=railingSVG();
+  return s;
+}
+function overlaySVG(){
+  return `<rect width="375" height="812" filter="url(#${P}-stain)" opacity=".5"/><rect width="375" height="812" filter="url(#${P}-grain)" opacity=".34"/><rect width="375" height="812" fill="url(#${P}-vig)"/>`;
+}
+
+function buildBoard(){
+  P='mc';
+  umbUid=0;
+  let body='';
+  body+=skySVG();
+  body+=skylineSVG();
+  body+=groundSVG();
+  body+=buildingsSVG();
+  body+=roadSVG();
+  body+=crosswalk(95,162)+crosswalk(281,258)+crosswalk(95,354)+crosswalk(281,450);
+  body+=manhole(187,258)+manhole(187,450);
+  body+=midPropsSVG();
+  body+=plazaSVG();
+  body+=finishCheck();
+  if(EXPORT!=='board') body+=markersSVG();
+  body+=startGate();
+  body+=finishGate();
+  body+=overlaySVG();
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 375 812" width="375" height="812">${defsSVG()}${body}</svg>`;
+}
+document.getElementById('stage').innerHTML=buildBoard();
+if(EXPORT==='board') document.body.classList.add('export-board');
+</script>
+</body>
+</html>

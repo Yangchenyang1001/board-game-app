@@ -150,7 +150,35 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 |---|---|---|
 | E-01 | 「官方桌游有角色图标，你这都是字没有念的欲望。改成只展示角色图标，点击图标后展示具体技能描述」（m04537） | 新增 `project/app/lib/ui/character_avatar.dart`：36 名运动员各一个**原创**茶杯头风格矢量小怪物（`CharLook` 数据表驱动 `_CharPainter`，6 体型×4 眼型×15 头饰×4 嘴型组合，饼切眼+粗墨线+硬投影+半调网点；无官方美术资产，规避版权）。新增 `athlete_icons.dart`：`AthleteIconGrid`（头像+名字+可选/强制小标+选中/可操作角标）+ `openAthleteSheet`（底部弹层：大头像+完整技能中文描述+英文原文+操作按钮）。`ma_pages.dart` 轮抽明牌池/派员剩余队伍/能力发动选人（egg/twin/copycat/hypnotist/duel/mastermind）全部改为图标网格→点击弹技能详情→详情内按钮确认选取/派出；我的队伍、竞速泳道、单场结算名次亦加头像。删除旧 `_AthleteTile` 文字瓦片。实测：图标网格区分度高、点击弹层正确显示技能与「选取这名运动员」按钮、确认后入队且回合正确交替。analyze 无问题 |
 | E-02 | 「一直在闪凭证失效，也搜不到，也加入不了主机」（m04674） | **根因 1（凭证失效循环）**：① `host_session._join` 在 `room==null` 时误返 `badToken`（语义应为「房间已关闭」），使客户端 B-02 自动重加入逻辑误触发；② 客户端看门狗在**未加入房间**时仍周期性触发重连→重 join→`badToken`→`toast`，每 ~11s 刷一次「凭证失效」。修复：`protocol.dart` 新增 `E_ROOM_CLOSED`「房间已关闭，请重新加入」，`_join` 无房间/已解散改返该码；`app_store.dart` 看门狗与心跳加 `inRoom` 守卫（未加入不自动重连），`onError` 对终止性错误（roomClosed/roomFull/gameStarted/version）调 `_abortClient` 停重连+清凭证+清晰提示一次，badToken 自动重加入加 `_badTokenRecovering` 再入保护，`toast` 加 2.5s 同文案去抖，重连定时器加「已健康连接即停」守卫并优先用内存 token，`leaveRoom`/终止时清 prefs 旧 token。**根因 2（搜不到）**：Android WiFi 驱动默认过滤广播包，`MainActivity` 原是裸 `FlutterActivity` 未持 MulticastLock。修复：`MainActivity.kt` 增 `boardgame/multicast` MethodChannel（acquire/release 引用计数 MulticastLock），`discovery.dart` 扫描/信标 start 前 acquire、stop 时 release，信标改发受限广播+各网卡子网定向广播（/24 估算），扫描 bind 去掉 Android 不支持的 `reusePort`。Manifest 已有 `CHANGE_WIFI_MULTICAST_STATE` 权限。analyze 无问题、会话测试 12 过。注：模拟器为 NAT 网络，UDP 广播本就无法跨模拟器，发现需真机同 Wi-Fi 验证；模拟器手动加入走 adb forward（10.0.2.2:47651）。**实机验证（双模拟器）**：清数据全新启动→房主建房→客机手动加入干净进大厅(2/6)无吐司→房主解散→客机干净回首页→房主重建→客机重加入干净，+4s/+16s 截图字节一致（画面稳定无闪烁），凭证失效循环已消除 |
-| E-03 | 「没有棋盘吗只有数据，官方不是有棋盘吗？谁会玩这个纯看数字的游戏？」（m04877/m04973） | 竞速页 `_TrackView` 原为 `LinearProgressIndicator` 进度条+数字（纯数据），重写为**真正的棋盘**：每条泳道一行离散格仔轨道（`len+1` 格，`Expanded` 等宽自适应），格类型按 `SquareDef.type` 渲染——起点(芥末黄「起」)/普通(奶油/做旧纸棋盘格)/箭头(青绿➜)/绊倒(樱桃红🪨)/星(金黄⭐)/终点(黑白格🏁)；角色棋子=原创头像圆标落在当前格（`pos*cellW` 定位，越线钳制），完赛金环/当前樱桃环+▶高亮整条泳道；下方 0/5/…/30 里程刻度；顶部赛道名(温和英里/狂野荒野)+格数徽标+图例。`_BoardLane`/`_BoardCell`/`_Legend` 三个新组件。特殊格当前为占位 normal（TBD-3 待官方赛道图），渲染管线已支持 arrow/trip/star。实测双模拟器：4 泳道棋子分别停在 5/9/7/1 格，当前玩家高亮，棋盘格/起点/终点/刻度清晰，非进度条。analyze 无问题。截图 docs/screenshots/race-board-host.png、race-board-client.png |
+| E-03 | 「没有棋盘吗只有数据，官方不是有棋盘吗？谁会玩这个纯看数字的游戏？」（m04877/m04973） | 竞速页 `_TrackView` 原为 `LinearProgressIndicator` 进度条+数字（纯数据），重写为**真正的棋盘**：每条泳道一行离散格仔轨道（`len+1` 格，`Expanded` 等宽自适应），格类型按 `SquareDef.type` 渲染——起点(芥末黄「起」)/普通(奶油/做旧纸棋盘格)/箭头(青绿➜)/绊倒(樱桃红🪨)/星(金黄⭐)/终点(黑白格🏁)；角色棋子=原创头像圆标落在当前格（`pos*cellW` 定位，越线钳制），完赛金环/当前樱桃环+▶高亮整条泳道；下方 0/5/…/30 里程刻度；顶部赛道名(温和英里/狂野荒野)+格数徽标+图例。`_BoardLane`/`_BoardCell`/`_Legend` 三个新组件。特殊格当前为占位 normal（TBD-3 待官方赛道图），渲染管线已支持 arrow/trip/star。实测双模拟器：4 泳道棋子分别停在 5/9/7/1 格，当前玩家高亮，棋盘格/起点/终点/刻度清晰，非进度条。analyze 无问题。最终实机截图见 docs/screenshots/final-ma.png（MA 竞速）与 final-sd.png（SD） |
 | E-04 | 「璀璨宝石对决一打开就报错：type 'bool' is not a subtype of type 'num?' in type cast」（m05014） | 根因：SD 视图 `extra_turn` 是 **bool**（sd_state.dart:254），而 sd_pages.dart `_TurnBanner` 用 `_i(v['extra_turn'])==1` 读取，`_i` 内 `as num?` 对 bool 抛 cast 异常→整页红屏。修复：该处改 `v['extra_turn']==true`；并把 UI 数值助手 `_i` 加 bool 容错（`v is bool ? (v?1:0) : (v as num?)?.toInt() ?? 0`）防同类潜伏崩溃。analyze 无问题，重建装机实测 SD 开局正常渲染市场金字塔+筹码盘 |
 | E-05 | 「你这个丑的 UI 配色？茶杯头也是这样看不清字？」（m05134，SD 我/对手面板深绿/深navy、回合横幅深红、胜利/特权面板深底淡字） | 根因：`inkPanel()` 直接把传入的低透明度点缀色当 `BoxDecoration.color`，合成后偏深，而文字用墨黑→深底深字不可读。修复：① `inkPanel()` 统一保证浅底——先把传入色 `Color.alphaBlend` 到奶油纸，若亮度<0.62 再提亮，确保墨黑文字可读（一处修复覆盖 SD/MA 所有面板与横幅）；② 新增 `readableOn(bg)` 按亮度选前景（浅底墨黑/深底奶油），`CartoonButton` 与 `StatusPill` 前景改用它（深红/葡萄紫按钮改白字、浅金徽章改黑字）。属可读性修复（对应 redesign-brief R-50/R-12），非整体美术重做。analyze 无问题，重建装机实测面板浅底深字清晰 |
+| E-06 | 「选角色点击后弹窗说明并确认，改成点击后下方展示内容，可选则展示确认按钮」（m05314） | 交互改造：移除 `openAthleteSheet` 底部弹层，新增 `AthleteDetailPanel` 内联面板置于图标网格**下方**；仅当上下文可操作时面板内渲染确认按钮，否则只读。覆盖轮抽明牌池/我的队伍/派员/能力选人四处。代码委派子代理编写（用户指定 deepseek v4.1 flash 1017，但本环境唯一授权子代理路由为 bailian-tpp/qwen4-max，经「你来决策」授权改用之）。**按要求未跑测试/模拟器**，待验证项见下 |
+| E-07 | 「宝石对决棋盘宝石都是字、卡牌也只有字，换占位符贴图，后面换真宝石/真卡面」（m05356） | 引入占位贴图层：新增 `gem_sprite.dart`（`GemSprite`/`SdCardArt`，先读 `assets/art/sd/gems|cards/*.png`、失败回退程序化矢量占位+「占位」角标）；`_TokenBoard` 宝石格文字→GemSprite、`TokenChip` 纯色圆→GemSprite+count 徽章、`_CardTile` 中部空白→SdCardArt+费用/折扣 GemSprite、`_showCard` 加卡面预览；pubspec 声明两资产目录(各含 README 清单)，美术丢真 PNG 即覆盖不改代码。仅 UI 渲染，规则/网络/MA 不动。代码委派子代理（qwen4-max），lead 只规划+文案；交接见 redesign-brief.md §7/§4/R-30/R-33。**未跑测试/模拟器**，待验证项见下 |
+
+## 待验证项（E-06，未测试，后续联调逐项勾销）
+
+- [ ] 轮抽：点图标→网格下方内联面板显示技能中文/英文；仅 `myTurn` 显示「选取这名运动员」确认按钮；非 myTurn 只读无按钮。
+- [ ] 轮抽确认：`store.act('draft_pick',{'athlete_id':id})` payload 不变；确认后入队、回合正确交替、明牌池减少。
+- [ ] 派员：内联面板「加入派出/取消派出」按钮随 `_picked` 切换；`need` 上限（two_player=2）与替换逻辑不变；暗选确认/揭示流程不变。
+- [ ] 能力选人（egg/twin/copycat/hypnotist/duel/mastermind）：内联面板「选择这名」→`onPick(id)` 正确触发对应能力结算。
+- [ ] 我的队伍/只读上下文：面板无确认按钮。
+- [ ] 重复点同一图标折叠面板；点不同图标切换面板内容；选中环/可操作手型标保留。
+- [ ] `openAthleteSheet` 已删除且全仓库无残留调用（grep 确认）。
+- [ ] 面板在 ListView 内随滚动、位于网格下方不遮挡网格；375 小屏不溢出/不超宽。
+- [ ] `flutter analyze` 无 error；SD/网络/规则代码未被误改。
+- [ ] 双模拟器实机回放上述流程（本轮按要求跳过）。
+
+## 待验证项（E-07，未测试，后续联调逐项勾销）
+
+- [ ] 筹码盘 5×5：有宝石格渲染切面宝石贴图（非单字），7 色（white/blue/green/red/black/gold/pearl）形状/颜色可区分；空格仍纸色；选中樱桃红描边保留。
+- [ ] 玩家面板/折扣行 `TokenChip` 显示宝石贴图+count 徽章（count 数字仍可读）。
+- [ ] 市场金字塔 `_CardTile`：中部为占位卡面（SdCardArt），费用/折扣为 GemSprite+数字；prestige/crowns/ability 保留；enabled 樱桃红描边保留。
+- [ ] `_showCard` 弹层含卡面预览与宝石费用行。
+- [ ] 资产覆盖：往 `assets/art/sd/gems/red.png` 放任意 PNG 后筹码盘红宝石格显示该 PNG（errorBuilder 回退失效即覆盖成功）；cards 同理抽一张验证。
+- [ ] 占位角标「占位」在 GemSprite(badge)/SdCardArt 上可见；Semantics 中文宝石名存在。
+- [ ] 375 小屏筹码盘/卡面不溢出、不超宽；贴图尺寸随格宽缩放。
+- [ ] `flutter analyze` 无 error；pubspec 资产目录声明正确（含 README 占位清单）、`flutter build` 不因缺资产报错。
+- [ ] 规则/网络/协议/payload/MA 代码零改动（git diff 仅 ui/gem_sprite/widgets/sd_pages/pubspec/assets）。
+- [ ] 双模拟器实机回放 SD 全流程（本轮按要求跳过）。
 

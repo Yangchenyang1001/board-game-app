@@ -90,7 +90,7 @@
 |---|---|---|---|---|---|
 | face | enum | 是 | mild / wild；顺序 mild,wild,mild,wild | 派生 | 赛道面 |
 | positions | map<athlete_id, int> | 是 | 0..track.length；越线钳制=length（超长越线算完成，Stickler 在场除外：须恰好格数否则不移动） | 0 | 位置（格索引） |
-| tripped | string[] | 是 | 摔倒=跳过下次主移动（不掷骰），能力仍触发；先走完当前移动再标记 | [] | TRIP 标记 |
+| tripped | string[] | 是 | 摔倒=跳过整个下次回合（不掷骰、不触发能力、不产生 pre-move pending）；先走完当前移动再标记 | [] | TRIP 标记 |
 | eliminated | string[] | 是 | M.O.U.T.H. 吞吃淘汰；淘汰者能力失效 | [] | 淘汰名单 |
 | finished_order | string[] | 是 | 越线顺序；第 2 名入列即本场结束；Mastermind 猜中可强制结束（预测者第 2，若本人第 1 则兼第 1）；无人第 2（被吞）→该场银花作废 | [] | 名次 |
 | stars_taken | map<athlete_id, int> | 是 | 星格停上+1 铜（1 分片） | {} | 星格计数 |
@@ -136,7 +136,7 @@
 | AthleteDef.optional | enum | can(12) / mandatory(23) / mixed(1, Dicemonger) | CAN=可选；混合=重掷可选+自身移 1 强制 |
 | AthleteDef.params | object | 每运动员数值参数（+n/-n/格数/次数等） | 数值零硬编码（architecture 规范）；**能力逻辑=逐运动员专用结算函数+参数数据驱动**（用户裁决 R-01=B） |
 | TrackDef.face / length / squares / corner_2_index | enum/int/Square[]/int? | Mild=纯空白；length≈30【待官方赛道图校验】；Wild squares 与 corner_2_index【待填：官方赛道图，用户后续提供（R-02）】 | 逻辑赛道=线性格序列；**视觉渲染 S/U 形自适应自决**（R-02）；不编造格位 |
-| Square.type / param | enum / int? | normal/arrow/trip/star/finish；arrow=位移格数（可负，独立移动不算主移动） | 停上即触发，与到达方式无关 |
+| Square.type / param | enum / int? | normal/arrow/trip/star/mud/finish；arrow=位移格数（可负，独立移动不算主移动）；mud=后退格数（默认 -1，设计稿占位扩展，非官方已证实数据） | 停上即触发，与到达方式无关 |
 | ChipDef.gold_stack / silver_stack | int[] | [3,4,4,5] / [1,2,2,3]（堆顶→底=第 1→4 场；多源证实，一手凭证缺） | 每场取堆顶 |
 | ChipDef.bronze_supply | object | 3 分×9 + 1 分×16；3 分片仅找零用，非独立奖励 | 引擎按点数抽象 |
 | SdCardDef.id / level / cost / bonus / bonus_count / prestige / crowns / ability | string/int/map<color,int>/color?/int/int/int/enum | level∈1..3；cost 键∈六色（含 pearl）；ability∈extra_turn/joker/gain_token/gain_privilege/steal_token/none；**joker 判定=ability==joker（不另设 is_joker 字段）**；全 67+4 表见研究文档（**社区数据，待官方逐卡校验**） | joker：L1=4/L2=3/L3=2；无 bonus 纯声望卡 L1/2/3 各 1（3/5/6 分） |
@@ -158,7 +158,7 @@
 - ma.phase：draft(轮抽) / select(暗选派员) / pre_race(赛前能力：Egg 抽3选1、Twin 选既往胜者、Sisyphus 取4铜) / race(竞速回合) / race_result(单场结算) / final(终局结算)
 - ma.race 回合子步骤（two_player，R-06 旧版口径）：order_select(当前玩家自选 2 名出手顺序) → racer_1 → racer_2；standard 单运动员无 order_select
 - track.face：mild(温和面，纯空白) / wild(狂野面，箭头/石头/星)
-- square.type：normal(普通) / arrow(额外独立位移、不算主移动) / trip(摔倒、跳过下次主移动) / star(+1 铜 1 分片) / finish(终点线)
+- square.type：normal(普通) / arrow(额外独立位移、不算主移动) / trip(摔倒、跳过下次回合) / star(+1 铜 1 分片) / mud(泥沼后退，设计稿占位扩展，默认 -1 格，非官方数据) / finish(终点线)
 - chip.kind：gold(第 1 名取堆顶) / silver(第 2 名取堆顶) / bronze(星格/能力铜分)
 - sd.turn_step：optional_privilege(归还**任意数量**特权，每换 1 宝石/珍珠，不能换黄金，可跳过) / optional_refill(布袋随机补空位，对手+1 特权，袋空不可做，可跳过) / mandatory(拿筹码/保留/购买 三选一；**三者皆不可执行时必须先做 optional_refill**) / end_check(四步序：①结算所购卡能力→②王冠达 3/6 选皇室→③筹码>10 弃到 10→④胜利判定)
 - sd.action：use_privilege / refill / take_tokens(相邻横竖斜直线至多 3 枚宝石/珍珠，可混色可 1–2 枚，不能拿黄金；拿 3 同色或 2 珍珠→对手+1 特权) / reserve(拿 1 黄金+预留 1 卡：金字塔选或**任一牌堆顶抽**；上限 3 保密；盘上无黄金或已满 3 不可) / buy(bonus 折扣每点减 1 同色至 0 不负；pearl 无折扣；gold 代付任意 1 宝石/珍珠；花费入袋；金字塔购买同级补 1；**joker 卡须已有带 bonus 的卡才可买**)。强制行动完成后系统自动进 end_check，**无 end_turn 玩家行动**

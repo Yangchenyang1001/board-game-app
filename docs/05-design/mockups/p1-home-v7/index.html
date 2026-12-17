@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1 v7 示例：票根邮票锯齿边</title>
+<style>
+  @font-face{font-family:"NotoSC";src:url("fonts/NotoSansSC-VF.ttf") format("truetype");font-weight:100 900;font-display:block}
+  @font-face{font-family:"STHupo";src:url("fonts/STHUPO.TTF") format("truetype");font-weight:400 900;font-display:block}
+  @font-face{font-family:"CooperBlack";src:url("fonts/COOPBL.TTF") format("truetype");font-weight:400 900;font-display:block}
+  :root{
+    --orange:#FF5A1A;--paper:#F7F2E6;--cream:#FBF7EC;--ink:#141414;
+    --yellow:#FFD21E;--yellowD:#F2BE08;--blue:#1F44D9;--blueD:#1736B8;--red:#FF2D2D;--accent:#CC3E0A;
+    --display:"NotoSC","Noto Sans SC","Microsoft YaHei",sans-serif;
+    --title:"STHupo","NotoSC",sans-serif;
+    --data:"CooperBlack","Arial Black",sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  body{margin:0;padding:24px;background:#E9E2D3;font-family:var(--display);color:var(--ink)}
+  .sheet{display:flex;gap:34px;align-items:flex-start;width:1150px}
+  .col{display:flex;flex-direction:column;gap:10px;flex:none}
+  .col.spec{width:290px}
+  .cap{display:flex;align-items:center;gap:8px;font-family:var(--title);font-size:16px;white-space:nowrap}
+  .cap .num{background:var(--ink);color:var(--cream);font-family:var(--data);font-size:11px;padding:3px 7px;border-radius:6px;letter-spacing:.05em}
+
+  /* ── 手机 ── */
+  .phone{position:relative;width:375px;height:812px;display:flex;flex-direction:column;padding:14px 24px 0;overflow:hidden;background:var(--orange);color:var(--ink);font-family:var(--display)}
+  .phone::before{content:"";position:absolute;inset:0;z-index:0;background:repeating-linear-gradient(90deg,transparent 0 28px,rgba(20,20,20,.055) 28px 32px)}
+  .phone::after{content:"";position:absolute;inset:0;z-index:20;pointer-events:none;opacity:.14;mix-blend-mode:multiply;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");background-size:160px 160px}
+  .phone>*{position:relative;z-index:1}
+
+  .topbar{flex:0 0 42px;height:42px;display:flex;align-items:center;justify-content:space-between}
+  .lan-tag{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;background:var(--ink);color:var(--cream);border:2.5px solid var(--ink);border-radius:8px;font-size:12px;font-weight:800;letter-spacing:.5px;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(251,247,236,.28),0 0 0 1.5px rgba(251,247,236,.85),2px 2.5px 0 rgba(20,20,20,.9)}
+  .lan-dot{width:7px;height:7px;border-radius:50%;background:var(--red);flex:none}
+  .lan-tag svg{width:15px;height:15px;flex:none}
+  .mute{appearance:none;padding:0;width:34px;height:34px;display:grid;place-items:center;background:var(--cream);color:var(--ink);border:2.5px solid var(--ink);border-radius:9px;box-shadow:0 0 0 1.5px var(--cream),2.5px 3px 0 1.5px var(--ink),inset 0 2px 0 #fff;cursor:pointer}
+  .mute svg{width:18px;height:18px}
+
+  /* ── Hero：左侧文字统一内基准 20 ── */
+  .hero{position:relative;flex:0 0 190px;height:190px;margin-top:12px;padding:16px 18px 14px 20px;display:flex;flex-direction:column;background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;box-shadow:5px 6px 0 var(--ink)}
+  .hero-cap{font-size:12px;line-height:1.3;font-weight:700;letter-spacing:.08em;color:#4A4036;padding-right:96px;white-space:nowrap}
+  .hero h1{margin:6px 0 0;padding-left:1px;font-family:var(--title);font-size:48px;line-height:1.05;font-weight:400;letter-spacing:0;color:var(--ink)}
+  .hero h1 .line{display:block;white-space:nowrap}
+  .hero h1 .accent{color:var(--accent)}
+  .tagline{margin:8px 0 0;align-self:flex-start;padding:2px 7px;background:var(--yellow);border:2px solid var(--ink);box-shadow:0 0 0 1.5px var(--cream),2px 2px 0 1.5px var(--ink);font-family:var(--title);font-size:13px;line-height:1.35;color:var(--ink);white-space:nowrap}
+  .die-wrap{position:absolute;right:-4px;top:2px;width:104px;display:flex;flex-direction:column;align-items:center;gap:5px;z-index:2}
+  .die-btn{appearance:none;padding:0;background:transparent;border:0;width:104px;height:104px;display:grid;place-items:center;transform:rotate(-6deg)}
+  .die-btn svg{width:100%;height:100%;display:block;overflow:visible}
+  .die-hint{position:relative;overflow:hidden;background:linear-gradient(180deg,#33291F,#1D1611 48%,#100D0A);color:var(--cream);font-size:12px;line-height:1;font-weight:800;letter-spacing:.02em;padding:5px 9px;border-radius:7px;border:2px solid var(--ink);box-shadow:0 0 0 1.5px var(--cream),2px 2.5px 0 1.5px var(--ink);transform:rotate(-3deg);white-space:nowrap}
+  .die-hint::before{content:"";position:absolute;left:3px;right:3px;top:1px;height:45%;border-radius:5px;background:linear-gradient(180deg,rgba(251,247,236,.45),rgba(251,247,236,0));pointer-events:none}
+  .hero-tab{position:absolute;right:14px;bottom:16px;transform:rotate(-5deg);background:linear-gradient(180deg,#33291F,#141414);color:var(--cream);font-family:var(--data);font-size:10px;line-height:1;letter-spacing:.1em;padding:5px 8px;border-radius:7px;border:2px solid var(--ink);box-shadow:0 0 0 1.5px var(--cream),2px 2px 0 1.5px var(--accent)}
+
+  /* ── 主操作 ── */
+  .actions{flex:0 0 54px;height:54px;margin-top:12px;display:flex;gap:10px}
+  .btn{position:relative;flex:1;height:54px;display:flex;align-items:center;justify-content:center;gap:8px;border:2.5px solid var(--ink);border-radius:12px;font-family:var(--title);font-size:18px;letter-spacing:.6px;white-space:nowrap;cursor:pointer}
+  .btn svg{width:20px;height:20px;flex:none}
+  /* 奶油反光黑按钮：三档渐变代替纯黑底纹 + 奶油描边环 + 顶部反光带 + 左上高光点 */
+  .btn-create{overflow:hidden;background:linear-gradient(180deg,#3A3026 0%,#1F1812 46%,#0F0C09 100%);color:var(--cream);box-shadow:0 0 0 2px var(--cream),4px 5px 0 2px var(--ink),inset 0 -4px 0 rgba(0,0,0,.5)}
+  .btn-create::before{content:"";position:absolute;left:6px;right:6px;top:2px;height:44%;border-radius:9px 9px 16px 16px;background:linear-gradient(180deg,rgba(251,247,236,.40),rgba(251,247,236,.09) 60%,rgba(251,247,236,0));pointer-events:none}
+  .btn-create::after{content:"";position:absolute;left:16px;top:5px;width:46px;height:8px;border-radius:50%;background:rgba(255,255,255,.55);filter:blur(2.4px);transform:rotate(-5deg);pointer-events:none}
+  .btn-create svg{color:var(--yellow);position:relative;z-index:1}
+  .btn-create span{position:relative;z-index:1}
+  .btn-join{background:linear-gradient(180deg,#FFE15A 0%,#FFD21E 45%,#F2BE08 100%);color:var(--ink);box-shadow:0 0 0 2px var(--cream),4px 5px 0 2px var(--ink),inset 0 2px 0 rgba(255,255,255,.55)}
+
+  /* ── 游戏库标题（与卡片同左基准 24） ── */
+  .sect{flex:0 0 30px;height:30px;margin-top:14px;display:flex;align-items:center;gap:8px}
+  .sect-tag{height:30px;padding:0 9px;display:inline-flex;align-items:center;gap:6px;background:var(--yellow);color:var(--ink);border:2.5px solid var(--ink);border-radius:8px;box-shadow:0 0 0 1.5px var(--cream),2.5px 3px 0 1.5px var(--ink);font-family:var(--title);font-size:15px;letter-spacing:.6px;white-space:nowrap}
+  .sect-tag svg{width:15px;height:15px;flex:none}
+  .sect-en{font-family:var(--data);font-size:12px;letter-spacing:.08em;white-space:nowrap}
+  .sect-line{flex:1;height:0;border-top:2px dashed rgba(20,20,20,.55)}
+  .sect-count{display:inline-flex;align-items:baseline;gap:4px;font-size:12px;font-weight:800;white-space:nowrap}
+  .sect-count b{font-family:var(--data);font-size:18px;font-weight:400;line-height:1}
+
+  /* ── 票据卡 ── */
+  .library{flex:1 1 auto;min-height:0;margin-top:10px;display:flex;flex-direction:column}
+  .card{position:relative;flex:0 0 162px;height:162px;filter:drop-shadow(4px 5px 0 var(--ink))}
+  .card::before,.card::after{content:"";position:absolute;background:var(--paper);border:2.5px solid var(--ink);border-radius:0 14px 14px 0;z-index:-1}
+  .card::before{left:8px;right:-9px;top:8px;bottom:-8px}
+  .card::after{left:4px;right:-4px;top:4px;bottom:-4px}
+  .ticket-ink{position:absolute;inset:0;background:var(--ink);border-radius:0 14px 14px 0;overflow:hidden;-webkit-mask-image:radial-gradient(circle 4.8px at 0 50%, transparent 96%, #000 100%);-webkit-mask-size:100% 12px;-webkit-mask-repeat:repeat-y;mask-image:radial-gradient(circle 4.8px at 0 50%, transparent 96%, #000 100%);mask-size:100% 12px;mask-repeat:repeat-y}
+  .ticket-paper{position:absolute;inset:2.5px;display:flex;background:var(--paper);border-radius:0 11.5px 11.5px 0;overflow:hidden;-webkit-mask-image:radial-gradient(circle 7.3px at -2.5px 50%, transparent 96%, #000 100%);-webkit-mask-size:100% 12px;-webkit-mask-repeat:repeat-y;-webkit-mask-position:0 -2.5px;mask-image:radial-gradient(circle 7.3px at -2.5px 50%, transparent 96%, #000 100%);mask-size:100% 12px;mask-repeat:repeat-y;mask-position:0 -2.5px}
+  .card+.card{margin-top:10px}
+  .stub{position:relative;flex:0 0 70px;width:70px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px 0 9px;border-right:2px dashed var(--ink);z-index:1}
+  .stub-ma{background:repeating-linear-gradient(90deg,#FFD21E 0 8px,#F2BE08 8px 10px);color:var(--ink)}
+  .stub-sd{background:repeating-linear-gradient(90deg,#1F44D9 0 8px,#1736B8 8px 10px);color:var(--cream)}
+  .stub::before,.stub::after{content:"";position:absolute;left:63px;width:14px;height:14px;border-radius:50%;background:var(--orange);border:2px solid var(--ink);z-index:2}
+  .stub::before{top:-7px}
+  .stub::after{bottom:-7px}
+  .stub-no{font-family:var(--data);font-size:10px;letter-spacing:.06em;line-height:1}
+  .stub-code{font-family:var(--data);font-size:24px;line-height:1}
+  .stub svg{width:24px;height:24px;flex:none}
+  .stub-bar{display:flex;flex-direction:column;align-items:center;gap:3px}
+  .stub-barcode{display:block;width:34px;height:11px;background:repeating-linear-gradient(90deg,currentColor 0 1.6px,transparent 1.6px 3.6px,currentColor 3.6px 4.6px,transparent 4.6px 7px)}
+  .stub-serial{font-family:var(--data);font-size:9px;line-height:1;letter-spacing:.06em}
+  /* 规范侧栏小样 */
+  .stamp-card{position:relative;height:104px;filter:drop-shadow(3px 4px 0 var(--ink))}
+  .stamp-card .ticket-ink{border-radius:0 10px 10px 0;-webkit-mask-image:radial-gradient(circle 4.2px at 0 50%, transparent 96%, #000 100%);-webkit-mask-size:100% 12px;-webkit-mask-repeat:repeat-y;mask-image:radial-gradient(circle 4.2px at 0 50%, transparent 96%, #000 100%);mask-size:100% 12px;mask-repeat:repeat-y}
+  .stamp-card .ticket-paper{border-radius:0 7.5px 7.5px 0;-webkit-mask-image:radial-gradient(circle 6.7px at -2.5px 50%, transparent 96%, #000 100%);-webkit-mask-size:100% 12px;-webkit-mask-repeat:repeat-y;-webkit-mask-position:0 -2.5px;mask-image:radial-gradient(circle 6.7px at -2.5px 50%, transparent 96%, #000 100%);mask-size:100% 12px;mask-repeat:repeat-y;mask-position:0 -2.5px}
+  .stamp-card .stub{flex:0 0 52px;width:52px;padding:8px 0;border-right:2px dashed var(--ink);justify-content:space-around}
+  .stamp-card .stub::before,.stamp-card .stub::after{display:none}
+  .stamp-card .stub-code{font-size:20px}
+  .stamp-card .stub-no{font-size:9px}
+  .sc-body{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 12px}
+  .sc-title{font-family:var(--title);font-size:16px;line-height:1.2}
+  .sc-en{font-family:var(--data);font-size:9px;letter-spacing:.06em;color:#3E352C}
+  .sc-body .pill{margin-top:6px}
+  .card-body{flex:1;min-width:0;display:flex;flex-direction:column;padding:9px 12px}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:4px}
+  .card-body h2{margin:0;font-family:var(--title);font-size:20px;font-weight:400;line-height:1.2;white-space:nowrap}
+  .admit{flex:none;font-family:var(--data);font-size:8px;line-height:1;letter-spacing:.06em;background:linear-gradient(180deg,#33291F,#141414);color:var(--cream);padding:4px 5px;border-radius:4px;border:1.5px solid var(--ink);box-shadow:0 0 0 1.5px var(--cream),2px 2px 0 1.5px var(--accent);transform:rotate(-4deg);white-space:nowrap}
+  .card-en{margin-top:2px;font-family:var(--data);font-size:12px;letter-spacing:.08em;color:#3E352C;white-space:nowrap}
+  .card-desc{margin:5px 0 0;font-size:13.5px;line-height:1.5;font-weight:600;letter-spacing:-.1px;color:var(--ink)}
+  .foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:5px}
+  .pills{display:flex;align-items:center;gap:4px}
+  .pill{height:22px;padding:0 4px;display:inline-flex;align-items:center;gap:2px;background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap}
+  .pill i{width:6px;height:6px;border-radius:50%;flex:none}
+  .dot-blue{background:var(--blue)}.dot-red{background:var(--red)}
+  .btns{display:flex;align-items:center;gap:4px}
+  .mini{position:relative;appearance:none;height:44px;padding:0 5px;border:2px solid var(--ink);border-radius:10px;font-family:var(--title);font-size:12.5px;white-space:nowrap;cursor:pointer}
+  .mini-rule{background:var(--cream);color:var(--ink);box-shadow:inset 0 2px 0 #fff,0 0 0 1.5px var(--cream),2px 2.5px 0 1.5px rgba(20,20,20,.85)}
+  .mini-play{overflow:hidden;background:linear-gradient(180deg,#33291F 0%,#1D1611 48%,#100D0A 100%);color:var(--cream);padding:0 7px;box-shadow:0 0 0 1.5px var(--cream),2px 2.5px 0 1.5px var(--ink)}
+  .mini-play::before{content:"";position:absolute;left:3px;right:3px;top:1.5px;height:42%;border-radius:7px;background:linear-gradient(180deg,rgba(251,247,236,.42),rgba(251,247,236,0));pointer-events:none}
+  .mini-play i{position:relative;z-index:1;font-style:normal}
+
+  /* ── 底部提示 / 导航 ── */
+  .tip{flex:0 0 24px;height:24px;margin-top:auto;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:.2px;white-space:nowrap}
+  .tip .rule{width:22px;height:0;border-top:2px dashed rgba(20,20,20,.5)}
+  .tip svg{width:13px;height:13px;flex:none}
+  .dock{flex:0 0 72px;height:72px;margin:0 -24px;padding:8px 12px 12px;display:flex;gap:6px;background:linear-gradient(180deg,#1F1812,#141414)}
+  .dock-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--cream);font-size:12px;font-weight:800;letter-spacing:.3px}
+  .dock-item svg{width:21px;height:21px}
+  .dock-item.active{background:linear-gradient(180deg,#FFE15A,#FFD21E 45%,#F2BE08);color:var(--ink);border-radius:10px;box-shadow:inset 0 2px 0 rgba(255,255,255,.5)}
+
+  /* ── 选择游戏弹窗（对齐网格：面板内基准 20 / 票根 64 / 正文 76 / 右侧按钮同右边界） ── */
+  .overlay{position:absolute;inset:0;z-index:6;background:rgba(20,20,20,.55);display:flex;align-items:center;justify-content:center;padding:0 20px}
+  .dialog{width:100%;background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;box-shadow:4px 5px 0 rgba(20,20,20,.95);padding:16px 20px 18px}
+  .d-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .d-tag{display:inline-block;padding:3px 7px;background:var(--yellow);border:2px solid var(--ink);border-radius:6px;font-family:var(--data);font-size:10px;line-height:1;box-shadow:0 0 0 1.5px var(--cream),2px 2px 0 1.5px var(--ink)}
+  .d-title{margin:7px 0 0;font-family:var(--title);font-size:32px;line-height:1;font-weight:400}
+  .d-en{margin-top:5px;font-family:var(--data);font-size:12px;letter-spacing:.08em;color:#3E352C}
+  .icon-btn{flex:none;width:36px;height:36px;display:grid;place-items:center;background:var(--cream);color:var(--ink);border:2.5px solid var(--ink);border-radius:9px;box-shadow:0 0 0 1.5px var(--cream),2.5px 3px 0 1.5px var(--ink),inset 0 2px 0 #fff}
+  .icon-btn svg{width:18px;height:18px}
+  .dash{height:0;border-top:2px dashed rgba(20,20,20,.65);margin:10px 0 0}
+  .opt{position:relative;height:96px;margin-top:12px;filter:drop-shadow(4px 5px 0 var(--ink))}
+  .opt .ticket-ink{border-radius:0 12px 12px 0}
+  .opt .ticket-paper{border-radius:0 9.5px 9.5px 0}
+  .opt .stub{flex:0 0 64px;width:64px;padding:9px 0 8px;border-right:2px dashed var(--ink)}
+  .opt .stub::before,.opt .stub::after{left:57px;background:var(--paper)}
+  .opt .stub::before{top:-7px}
+  .opt .stub::after{bottom:-7px}
+  .opt .stub-code{font-size:22px}
+  .opt .stub svg{width:22px;height:22px}
+  .opt-body{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px 10px 14px}
+  .opt-text{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+  .opt-text h3{margin:0;font-family:var(--title);font-size:18px;font-weight:400;line-height:1.2;white-space:nowrap}
+  .opt-text .en{font-family:var(--data);font-size:10.5px;letter-spacing:.06em;color:#3E352C;margin-top:2px;white-space:nowrap}
+  .opt-text .pill{margin-top:8px}
+  .open-btn{position:relative;overflow:hidden;flex:none;width:44px;height:44px;display:grid;place-items:center;background:linear-gradient(180deg,#33291F 0%,#1D1611 48%,#100D0A 100%);color:var(--cream);border:2.5px solid var(--ink);border-radius:10px;box-shadow:0 0 0 1.5px var(--cream),2.5px 3px 0 1.5px var(--ink),inset 0 -3px 0 rgba(0,0,0,.5)}
+  .open-btn::before{content:"";position:absolute;left:3px;right:3px;top:1.5px;height:42%;border-radius:7px;background:linear-gradient(180deg,rgba(251,247,236,.42),rgba(251,247,236,0));pointer-events:none}
+  .open-btn svg{width:20px;height:20px;position:relative;z-index:1}
+  .d-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+  .d-note{margin:0;font-size:11.5px;line-height:1.45;font-weight:600;color:var(--ink);max-width:180px}
+  .cancel-btn{position:relative;flex:none;display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 12px;background:var(--cream);color:var(--ink);border:2.5px solid var(--ink);border-radius:10px;font-family:var(--title);font-size:13px;box-shadow:0 0 0 1.5px var(--cream),2.5px 3px 0 1.5px var(--ink),inset 0 2px 0 #fff}
+  .cancel-btn svg{width:15px;height:15px}
+
+  /* ── 规范侧栏 ── */
+  .panel{background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;box-shadow:4px 5px 0 var(--ink);padding:16px 16px 18px}
+  .panel h2{margin:0 0 4px;font-family:var(--title);font-size:22px;font-weight:400;line-height:1.2}
+  .panel .sub{font-family:var(--data);font-size:10px;letter-spacing:.08em;color:#3E352C;margin-bottom:12px}
+  .demo-ink{position:relative;overflow:hidden;height:54px;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:10px;background:linear-gradient(180deg,#3A3026 0%,#1F1812 46%,#0F0C09 100%);color:var(--cream);border:2.5px solid var(--ink);border-radius:12px;font-family:var(--title);font-size:18px;letter-spacing:.6px;box-shadow:0 0 0 2px var(--cream),4px 5px 0 2px var(--ink),inset 0 -4px 0 rgba(0,0,0,.5)}
+  .demo-ink::before{content:"";position:absolute;left:6px;right:6px;top:2px;height:44%;border-radius:9px 9px 16px 16px;background:linear-gradient(180deg,rgba(251,247,236,.40),rgba(251,247,236,.09) 60%,rgba(251,247,236,0))}
+  .demo-ink::after{content:"";position:absolute;left:16px;top:5px;width:46px;height:8px;border-radius:50%;background:rgba(255,255,255,.55);filter:blur(2.4px);transform:rotate(-5deg)}
+  .demo-ink span{position:relative;z-index:1}
+  .demo-row{display:flex;gap:10px;margin-bottom:12px}
+  .demo-ink.sm{flex:1;height:44px;font-size:13px;border-radius:10px;box-shadow:0 0 0 1.5px var(--cream),2px 2.5px 0 1.5px var(--ink),inset 0 -3px 0 rgba(0,0,0,.5)}
+  .demo-ink.sm::after{display:none}
+  .swatches{display:flex;gap:6px;margin:10px 0 12px}
+  .sw{flex:1;height:38px;border:2px solid var(--ink);border-radius:6px;position:relative}
+  .sw span{position:absolute;left:3px;bottom:-16px;font-family:var(--data);font-size:8px;letter-spacing:.02em}
+  ul.notes{margin:26px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+  ul.notes li{font-size:12px;line-height:1.45;font-weight:600;padding-left:16px;position:relative}
+  ul.notes li::before{content:"";position:absolute;left:0;top:5px;width:8px;height:8px;background:var(--yellow);border:1.5px solid var(--ink);transform:rotate(45deg)}
+  .align-demo{margin-top:14px;border-top:2px dashed rgba(20,20,20,.5);padding-top:12px;font-size:11.5px;line-height:1.5;font-weight:600;color:#3E352C}
+  .align-demo b{color:var(--ink);font-weight:900}
+  /* 撕票交互（示意） */
+  .card-body{cursor:pointer}
+  .tear-piece{position:absolute;z-index:20;display:flex;flex-direction:column;box-sizing:border-box;padding:9px 12px;background:var(--paper);box-shadow:4px 5px 0 rgba(20,20,20,.9);transform-origin:left center;transition:transform .55s cubic-bezier(.25,.7,.3,1),opacity .55s ease-in;pointer-events:none}
+  .tear-piece.fly{transform:translate(58px,20px) rotate(5deg);opacity:0}
+  .rules-text{margin:12px 0 0;font-size:13px;line-height:1.55;font-weight:600;color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <!-- ① 主页 -->
+  <div class="col">
+    <div class="cap"><span class="num">01</span>主页 · 左缘锯齿带墨描边 + 一沓票纸</div>
+    <div class="phone">
+      <header class="topbar">
+        <div class="lan-tag">
+          <span class="lan-dot"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <span>本地联机</span>
+        </div>
+        <button class="mute" aria-label="声音开关">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.2h3.6L12.6 5v14l-5-4.2H4z"/><path d="M16 8.6a5 5 0 0 1 0 6.8"/><path d="M18.6 6a8.6 8.6 0 0 1 0 12"/></svg>
+        </button>
+      </header>
+
+      <section class="hero">
+        <div class="hero-cap">SINCE 2026 · 联机桌游大厅</div>
+        <h1><span class="line">局域网</span><span class="line">桌游<span class="accent">派对</span></span></h1>
+        <p class="tagline">和好友在同一 Wi-Fi 下开局</p>
+        <div class="die-wrap">
+          <button class="die-btn" aria-label="掷骰子">
+            <svg viewBox="0 0 104 104">
+              <path d="M26 26 Q30 21 37 21 L80 18 Q90 17 90.5 27 L92 68 Q92 78 84 82 L42 90 Q31 91 30 80 Z" fill="#141414" transform="translate(3,4)"/>
+              <path d="M26 26 L14 38 L15 92 L30 80 Z" fill="#DCC7A2" stroke="#141414" stroke-width="1.6"/>
+              <path d="M30 80 L42 90 L92 68 Q92 78 84 82 L42 90 Z" fill="#C4AB82" stroke="#141414" stroke-width="1.6"/>
+              <path d="M26 26 Q30 21 37 21 L80 18 Q90 17 90.5 27 L92 68 Q92 78 84 82 L42 90 Q31 91 30 80 Z" fill="#FBF7EC" stroke="#141414" stroke-width="2.6"/>
+              <g fill="#141414"><circle cx="46" cy="40" r="5"/><circle cx="74" cy="37" r="5"/><circle cx="60" cy="55" r="5"/><circle cx="44" cy="70" r="5"/><circle cx="74" cy="67" r="5"/></g>
+            </svg>
+          </button>
+          <div class="die-hint">点我掷骰</div>
+        </div>
+        <div class="hero-tab">HOME / 01</div>
+      </section>
+
+      <section class="actions">
+        <button class="btn btn-create">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>
+          <span>创建房间</span>
+        </button>
+        <button class="btn btn-join">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h6v16h-6"/><path d="M3 12h11"/><path d="m10 8 4 4-4 4"/></svg>
+          加入房间
+        </button>
+      </section>
+
+      <div class="sect">
+        <div class="sect-tag">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.2" fill="currentColor" stroke="none"/></svg>
+          游戏库
+        </div>
+        <div class="sect-en">COLLECTION</div>
+        <div class="sect-line"></div>
+        <div class="sect-count"><b>02</b><span>款桌游</span></div>
+      </div>
+
+      <main class="library">
+        <article class="card"><div class="ticket-ink"><div class="ticket-paper">
+          <div class="stub stub-ma">
+            <span class="stub-no">NO.01</span>
+            <span class="stub-code">MA</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15.5" cy="4.5" r="2.2"/><path d="M13.8 8.2 10 11.5l3.2 3.2 1 4.8"/><path d="M10.4 11.8 6 13.6"/><path d="M14 10.4l4 1.4"/></svg>
+            <div class="stub-bar"><span class="stub-barcode"></span><span class="stub-serial">T-0001</span></div>
+          </div>
+          <div class="card-body">
+            <div class="card-head"><h2>胡闹运动会</h2><span class="admit">ADMIT ONE</span></div>
+            <div class="card-en">MAGICAL ATHLETE</div>
+            <p class="card-desc">轮抽运动员、暗选派员、掷骰竞速，<br>四场争夺金银铜。</p>
+            <div class="foot">
+              <div class="pills"><span class="pill"><i class="dot-blue"></i>2–6 人</span><span class="pill"><i class="dot-red"></i>约 30 分钟</span></div>
+              <div class="btns"><button class="mini mini-play"><i>创建</i></button></div>
+            </div>
+          </div>
+        </div></div></article>
+
+        <article class="card"><div class="ticket-ink"><div class="ticket-paper">
+          <div class="stub stub-sd">
+            <span class="stub-no">NO.02</span>
+            <span class="stub-code">SD</span>
+            <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M8 4h12l5 7-11 14L3 11z"/><path d="M3 11h22"/><path d="M8 4l3 7m6-7-3 7m0 0-3 14m0-14 3-7" opacity=".8"/></svg>
+            <div class="stub-bar"><span class="stub-barcode"></span><span class="stub-serial">T-0002</span></div>
+          </div>
+          <div class="card-body">
+            <div class="card-head"><h2>璀璨宝石对决</h2><span class="admit">ADMIT ONE</span></div>
+            <div class="card-en">SPLENDOR DUEL</div>
+            <p class="card-desc">拿筹码、购珠宝卡、攒声望与王冠，<br>三条胜利路线。</p>
+            <div class="foot">
+              <div class="pills"><span class="pill"><i class="dot-blue"></i>2 人</span><span class="pill"><i class="dot-red"></i>约 30 分钟</span></div>
+              <div class="btns"><button class="mini mini-play"><i>创建</i></button></div>
+            </div>
+          </div>
+        </div></div></article>
+
+        <div class="tip">
+          <span class="rule"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <span>同一 Wi-Fi 下自动发现房间</span>
+          <span class="rule"></span>
+        </div>
+      </main>
+
+      <nav class="dock">
+        <div class="dock-item active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg><span>首页</span>
+        </div>
+        <div class="dock-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2.5-1.5-5.5-1.5-8-1v13c2.5-.5 5.5-.5 8 1 2.5-1.5 5.5-1.5 8-1V5c-2.5-.5-5.5-.5-8 1z"/><path d="M12 6v13"/></svg><span>规则库</span>
+        </div>
+        <div class="dock-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M18 7h2M4 12h1M10 12h10M4 17h7M16 17h4"/><circle cx="15.5" cy="7" r="2"/><circle cx="7.5" cy="12" r="2"/><circle cx="13.5" cy="17" r="2"/></svg><span>设置</span>
+        </div>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ② 选择游戏弹窗 -->
+  <div class="col">
+    <div class="cap"><span class="num">02</span>创建房间弹窗 · 同款左侧锯齿</div>
+    <div class="phone">
+      <header class="topbar">
+        <div class="lan-tag">
+          <span class="lan-dot"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <span>本地联机</span>
+        </div>
+        <button class="mute" aria-label="声音开关"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.2h3.6L12.6 5v14l-5-4.2H4z"/><path d="M16 8.6a5 5 0 0 1 0 6.8"/><path d="M18.6 6a8.6 8.6 0 0 1 0 12"/></svg></button>
+      </header>
+      <section class="hero">
+        <div class="hero-cap">SINCE 2026 · 联机桌游大厅</div>
+        <h1><span class="line">局域网</span><span class="line">桌游<span class="accent">派对</span></span></h1>
+        <p class="tagline">和好友在同一 Wi-Fi 下开局</p>
+      </section>
+      <section class="actions">
+        <button class="btn btn-create"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span>创建房间</span></button>
+        <button class="btn btn-join">加入房间</button>
+      </section>
+      <div class="sect">
+        <div class="sect-tag">游戏库</div><div class="sect-en">COLLECTION</div><div class="sect-line"></div><div class="sect-count"><b>02</b><span>款桌游</span></div>
+      </div>
+      <main class="library">
+        <article class="card"><div class="ticket-ink"><div class="ticket-paper"><div class="stub stub-ma"><span class="stub-no">NO.01</span><span class="stub-code">MA</span><div class="stub-bar"><span class="stub-barcode"></span><span class="stub-serial">T-0001</span></div></div><div class="card-body"><div class="card-head"><h2>胡闹运动会</h2><span class="admit">ADMIT ONE</span></div><div class="card-en">MAGICAL ATHLETE</div><p class="card-desc">轮抽运动员、暗选派员、掷骰竞速，<br>四场争夺金银铜。</p></div></div></div></article>
+        <article class="card"><div class="ticket-ink"><div class="ticket-paper"><div class="stub stub-sd"><span class="stub-no">NO.02</span><span class="stub-code">SD</span><div class="stub-bar"><span class="stub-barcode"></span><span class="stub-serial">T-0002</span></div></div><div class="card-body"><div class="card-head"><h2>璀璨宝石对决</h2><span class="admit">ADMIT ONE</span></div><div class="card-en">SPLENDOR DUEL</div><p class="card-desc">拿筹码、购珠宝卡、攒声望与王冠，<br>三条胜利路线。</p></div></div></div></article>
+      </main>
+      <nav class="dock">
+        <div class="dock-item active"><span>首页</span></div><div class="dock-item"><span>规则库</span></div><div class="dock-item"><span>设置</span></div>
+      </nav>
+
+      <div class="overlay">
+        <div class="dialog">
+          <div class="d-head">
+            <div>
+              <span class="d-tag">CREATE ROOM</span>
+              <h2 class="d-title">选择游戏</h2>
+              <div class="d-en">CHOOSE YOUR GAME</div>
+            </div>
+            <button class="icon-btn" aria-label="关闭">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="dash"></div>
+          <div class="opt"><div class="ticket-ink"><div class="ticket-paper">
+            <div class="stub stub-ma">
+              <span class="stub-no">NO.01</span>
+              <span class="stub-code">MA</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15.5" cy="4.5" r="2.2"/><path d="M13.8 8.2 10 11.5l3.2 3.2 1 4.8"/><path d="M10.4 11.8 6 13.6"/><path d="M14 10.4l4 1.4"/></svg>
+            </div>
+            <div class="opt-body">
+              <div class="opt-text">
+                <h3>胡闹运动会</h3>
+                <span class="en">MAGICAL ATHLETE</span>
+                <span class="pill"><i class="dot-blue"></i>2–6 人</span>
+              </div>
+              <button class="open-btn" aria-label="开房">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg>
+              </button>
+            </div></div></div>
+          </div>
+          <div class="opt"><div class="ticket-ink"><div class="ticket-paper">
+            <div class="stub stub-sd">
+              <span class="stub-no">NO.02</span>
+              <span class="stub-code">SD</span>
+              <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M8 4h12l5 7-11 14L3 11z"/><path d="M3 11h22"/></svg>
+            </div>
+            <div class="opt-body">
+              <div class="opt-text">
+                <h3>璀璨宝石对决</h3>
+                <span class="en">SPLENDOR DUEL</span>
+                <span class="pill"><i class="dot-red"></i>2 人</span>
+              </div>
+              <button class="open-btn" aria-label="开房">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></svg>
+              </button>
+            </div></div></div>
+          </div>
+          <div class="d-foot">
+            <p class="d-note">点选游戏即可开房，等待同一 Wi-Fi 下的玩家加入。</p>
+            <button class="cancel-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>取消</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ 规范说明 -->
+  <div class="col spec">
+    <div class="cap"><span class="num">03</span>邮票锯齿规范</div>
+    <div class="panel">
+      <h2>锯齿描边 + 叠票 + 撕票</h2>
+      <div class="sub">STAMP EDGE · STACK · TEAR-OFF</div>
+      <div class="stamp-card"><div class="ticket-ink"><div class="ticket-paper">
+        <div class="stub stub-ma">
+          <span class="stub-no">NO.01</span>
+          <span class="stub-code">MA</span>
+        </div>
+        <div class="sc-body">
+          <div class="sc-title">胡闹运动会</div>
+          <div class="sc-en">MAGICAL ATHLETE</div>
+          <span class="pill"><i class="dot-blue"></i>2–6 人</span>
+        </div></div></div>
+      </div>
+      <ul class="notes">
+        <li>左侧外缘齿孔：半圆孔 r=4.8、节距 12px；墨描边 2.5px 沿齿孔轮廓走，硬投影 4,5 保留，不再被裁掉。</li>
+        <li>做两层：底层墨色齿孔层，上层纸面内缩 2.5px、齿孔 r=7.3，自然留出 2.5px 墨描边。</li>
+        <li>卡片底部露出两层错位的票纸边（左 4px / 8px 阶梯），像一沓门票。</li>
+        <li>删除「规则」按钮：点击票面右半联（「创建」以外区域）→ 右联撕下飞走 → 自动跳转规则页；「创建」仍单独开房。</li>
+        <li>内部竖虚线、撕线上下两个缺口圆圈保持不变；弹窗选项同步左缘锯齿与描边。</li>
+      </ul>
+      <div class="align-demo">
+        <b>参数</b>：齿孔半径 4.8px、节距 12px、墨描边 2.5px、硬投影 4,5；内部虚线保持原样。<br><br>
+        <b>交互</b>：点击票面（非「创建」）→ 右联撕离 0.55s → 规则页（图 1 可用 hash #rules 查看跳转后状态）。<br><br>
+        <b>注意</b>：本图是设计示例，未改 Flutter 代码；确认方案后再改代码与规范。
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var phones = document.querySelectorAll('.phone');
+  function openRules(phone, title){
+    if (phone.querySelector('.rules-overlay')) return;
+    var ov = document.createElement('div');
+    ov.className = 'overlay rules-overlay';
+    ov.innerHTML = '<div class="dialog">' +
+      '<div class="d-head"><div><span class="d-tag">RULES</span><h2 class="d-title">' + (title || '游戏规则') + '</h2>' +
+      '<div class="d-en">HOW TO PLAY · 规则页示意</div></div>' +
+      '<button class="icon-btn rules-close" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg></button></div>' +
+      '<div class="dash"></div>' +
+      '<p class="rules-text">轮抽运动员 → 暗选派员 → 掷骰竞速 → 四场争夺金银铜。</p>' +
+      '<div class="d-foot"><p class="d-note">点击票面右半联（非「创建」）撕下票张，自动跳转本页。</p>' +
+      '<button class="cancel-btn rules-close">返回首页</button></div></div>';
+    phone.appendChild(ov);
+    ov.querySelectorAll('.rules-close').forEach(function(b){
+      b.addEventListener('click', function(){ ov.remove(); });
+    });
+  }
+  phones.forEach(function(phone){
+    phone.querySelectorAll('.card-body').forEach(function(body){
+      var card = body.closest('.card');
+      body.addEventListener('click', function(ev){
+        if (ev.target.closest('.mini')) return;
+        if (card.classList.contains('tearing')) return;
+        var title = (card.querySelector('h2') || {}).textContent || '游戏规则';
+        var pr = phone.getBoundingClientRect();
+        var br = body.getBoundingClientRect();
+        var piece = body.cloneNode(true);
+        piece.classList.add('tear-piece');
+        piece.style.left = (br.left - pr.left) + 'px';
+        piece.style.top = (br.top - pr.top) + 'px';
+        piece.style.width = br.width + 'px';
+        piece.style.height = br.height + 'px';
+        phone.appendChild(piece);
+        body.style.visibility = 'hidden';
+        card.classList.add('tearing');
+        requestAnimationFrame(function(){ requestAnimationFrame(function(){ piece.classList.add('fly'); }); });
+        setTimeout(function(){
+          piece.remove();
+          card.classList.remove('tearing');
+          body.style.visibility = '';
+          openRules(phone, title);
+        }, 620);
+      });
+    });
+  });
+  if (location.hash.indexOf('rules') >= 0) {
+    var phone = phones[0];
+    var h2 = phone.querySelector('.card h2');
+    openRules(phone, h2 ? h2.textContent : '游戏规则');
+  }
+})();
+</script>
+</body>
+</html>

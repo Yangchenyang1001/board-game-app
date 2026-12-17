@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P1 · 房间大厅 · 原班到齐继续对局 · 交互设计 v1</title>
+<style>
+  @font-face{font-family:"NotoSC";src:url("fonts/NotoSansSC-VF.ttf") format("truetype");font-weight:100 900;font-display:block}
+  @font-face{font-family:"STHupo";src:url("fonts/STHUPO.TTF") format("truetype");font-weight:400 900;font-display:block}
+  @font-face{font-family:"CooperBlack";src:url("fonts/COOPBL.TTF") format("truetype");font-weight:400 900;font-display:block}
+  :root{
+    --orange:#FF5A1A;--paper:#F7F2E6;--cream:#FBF7EC;--ink:#141414;--soft-ink:#5A4B3B;
+    --yellow:#FFD21E;--yellowD:#F2BE08;--blue:#1F44D9;--blueD:#1736B8;--red:#FF2D2D;--accent:#CC3E0A;
+    --green:#2E8B57;--purple:#7A3EB1;--orangeD:#E07B1A;
+    --display:"NotoSC","Microsoft YaHei",sans-serif;
+    --title:"STHupo","NotoSC",sans-serif;
+    --data:"CooperBlack","Arial Black",sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  html,body{margin:0}
+  body{background:#E9E2D3;font-family:var(--display);color:var(--ink)}
+  button{font-family:inherit;color:inherit}
+
+  /* ══════════ 故事板版式 ══════════ */
+  .board{width:1580px;margin:0 auto;padding:28px 24px 34px;display:grid;grid-template-columns:375px 375px 375px 310px;column-gap:32px;row-gap:24px;align-items:start}
+  .head{grid-column:1/-1;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;border-bottom:3px solid var(--ink);padding-bottom:15px}
+  .eyebrow{font-family:var(--data);font-size:11px;letter-spacing:.14em;color:var(--soft-ink)}
+  .head h1{margin:5px 0 0;font-family:var(--title);font-weight:400;font-size:35px;line-height:1.05}
+  .head-meta{flex:none;text-align:right;font-size:12px;line-height:1.55;font-weight:700;color:var(--soft-ink)}
+  .head-meta b{display:block;font-weight:900;color:var(--ink);font-size:13px}
+  .col{display:flex;flex-direction:column;gap:9px;min-width:0}
+  .cap{display:flex;align-items:flex-start;gap:8px;font-family:var(--title);font-size:15px;line-height:1.3;min-height:46px}
+  .cap .num{flex:none;background:var(--ink);color:var(--cream);font-family:var(--data);font-size:10px;line-height:1;padding:4px 6px;border-radius:5px;margin-top:2px}
+  .cap small{display:block;font-family:var(--display);font-size:10.5px;line-height:1.35;font-weight:600;color:var(--soft-ink);margin-top:2px;white-space:normal}
+  .spec{grid-column:4;grid-row:2 / span 2;display:flex;flex-direction:column;gap:14px;min-width:0}
+
+  /* ══════════ 手机基础 ══════════ */
+  .phone{position:relative;width:375px;height:812px;overflow:hidden;display:flex;flex-direction:column;padding:10px 20px 0;background:var(--orange);color:var(--ink);font-family:var(--display);isolation:isolate}
+  .phone::before{content:"";position:absolute;inset:0;z-index:0;background:repeating-linear-gradient(90deg,transparent 0 28px,rgba(20,20,20,.055) 28px 32px)}
+  .phone::after{content:"";position:absolute;inset:0;z-index:50;pointer-events:none;opacity:.13;mix-blend-mode:multiply;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");background-size:160px 160px}
+  .phone>*{position:relative;z-index:1}
+  .phone.dark{background:#141414;color:var(--cream)}
+  .phone.dark::before{background:repeating-linear-gradient(90deg,transparent 0 28px,rgba(255,210,30,.075) 28px 32px)}
+  .topbar{flex:0 0 38px;height:38px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .lan-tag{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;background:var(--ink);color:var(--cream);border:2px solid var(--ink);border-radius:7px;font-size:11.5px;font-weight:800;letter-spacing:.3px;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(251,247,236,.28),0 0 0 1.4px rgba(251,247,236,.85),2px 2px 0 rgba(20,20,20,.9)}
+  .lan-dot{width:6px;height:6px;border-radius:50%;background:var(--red);flex:none}
+  .lan-tag.yellow-dot .lan-dot{background:var(--yellow)}
+  .lan-tag svg{width:14px;height:14px;flex:none}
+  .top-stamp{font-family:var(--data);font-size:9px;letter-spacing:.06em;color:rgba(251,247,236,.8);white-space:nowrap}
+
+  /* ══════════ 大厅通用 ══════════ */
+  .subbar{flex:0 0 38px;height:38px;display:flex;align-items:center;gap:8px}
+  .back{flex:none;width:34px;height:34px;display:grid;place-items:center;padding:0;background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:9px;box-shadow:0 0 0 1.4px var(--cream),2px 2.5px 0 1.4px var(--ink);appearance:none;cursor:pointer}
+  .back svg{width:16px;height:16px}
+  .page-ttl{font-family:var(--title);font-size:21px;font-weight:400;line-height:1;letter-spacing:.2px;white-space:nowrap}
+  .page-ttl small{display:block;font-family:var(--data);font-size:7px;letter-spacing:.08em;color:rgba(20,20,20,.62);margin-top:3px;font-weight:400}
+  .role{margin-left:auto;flex:none;display:inline-flex;align-items:center;height:26px;padding:0 8px;border:2px solid var(--ink);border-radius:7px;font-size:10.5px;font-weight:900;letter-spacing:.04em;white-space:nowrap}
+  .role.host{background:var(--ink);color:var(--cream);box-shadow:1.6px 1.8px 0 var(--yellow)}
+  .role.guest{background:var(--cream);color:var(--ink);box-shadow:1.6px 1.8px 0 var(--ink)}
+
+  .room{flex:none;height:92px;margin-top:8px;display:flex;overflow:hidden;background:var(--cream);border:2.5px solid var(--ink);border-radius:12px;box-shadow:3.5px 4px 0 var(--ink)}
+  .room-stub{flex:none;width:56px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:9px 0 8px;border-right:2px dashed var(--ink);background:repeating-linear-gradient(90deg,#FFD21E 0 7px,#F2BE08 7px 9px);color:var(--ink)}
+  .room-stub .no{font-family:var(--data);font-size:7.5px;line-height:1;letter-spacing:.03em}
+  .room-stub .code{font-family:var(--data);font-size:23px;line-height:1}
+  .room-stub .serial{font-family:var(--data);font-size:7px;line-height:1}
+  .room-main{flex:1;min-width:0;display:flex;flex-direction:column;padding:9px 10px 8px}
+  .room-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .room-top h2{margin:0;font-family:var(--title);font-size:20px;font-weight:400;line-height:1;white-space:nowrap}
+  .room-code{flex:none;display:inline-flex;align-items:center;height:22px;padding:0 6px;background:var(--yellow);border:2px solid var(--ink);border-radius:6px;box-shadow:1.3px 1.3px 0 var(--ink);font-family:var(--data);font-size:9px;line-height:1;white-space:nowrap}
+  .room-en{margin-top:4px;font-family:var(--data);font-size:8.5px;letter-spacing:.06em;color:#3E352C;white-space:nowrap}
+  .room-pills{margin-top:auto;display:flex;align-items:center;gap:5px}
+  .lpill{height:20px;padding:0 6px;display:inline-flex;align-items:center;gap:3px;background:var(--cream);border:2px solid var(--ink);border-radius:999px;font-size:9.5px;font-weight:800;white-space:nowrap}
+  .lpill i{width:6px;height:6px;border-radius:50%;flex:none}
+  .dot-blue{background:var(--blue)}.dot-red{background:var(--red)}.dot-green{background:var(--green)}
+
+  .game-row{flex:0 0 30px;height:30px;margin-top:8px;display:flex;align-items:center;gap:6px}
+  .game-lab{flex:none;font-size:10px;font-weight:900;white-space:nowrap}
+  .chip{flex:1;height:30px;padding:0 7px;display:flex;align-items:center;justify-content:center;gap:4px;background:var(--cream);border:2px solid var(--ink);border-radius:8px;box-shadow:1.4px 1.8px 0 var(--ink);font-family:var(--title);font-size:12.5px;white-space:nowrap;appearance:none;cursor:default;color:var(--ink)}
+  .chip.on{background:linear-gradient(180deg,#FFE15A,#FFD21E 55%,#F2BE08)}
+  .chip.readonly{flex:none;width:auto;padding:0 10px;box-shadow:none;background:var(--cream)}
+  .game-readonly{flex:1;min-width:0;height:30px;display:flex;align-items:center;gap:6px;padding:0 9px;background:rgba(251,247,236,.76);border:2px solid var(--ink);border-radius:8px;font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden}
+  .game-readonly b{font-family:var(--title);font-size:12.5px;font-weight:400}
+
+  .lsec{flex:0 0 24px;height:24px;margin-top:9px;display:flex;align-items:center;gap:7px}
+  .lsec-tag{height:24px;padding:0 7px;display:inline-flex;align-items:center;gap:4px;background:var(--yellow);border:2px solid var(--ink);border-radius:7px;box-shadow:0 0 0 1.3px var(--cream),1.8px 2px 0 1.3px var(--ink);font-family:var(--title);font-size:12.5px;white-space:nowrap}
+  .lsec-tag svg{width:12px;height:12px;flex:none}
+  .lsec-en{font-family:var(--data);font-size:9px;letter-spacing:.08em;white-space:nowrap}
+  .lsec-line{flex:1;height:0;border-top:2px dashed rgba(20,20,20,.55)}
+  .lsec-n{font-family:var(--data);font-size:14px;line-height:1;white-space:nowrap}
+  .lsec-n small{font-family:var(--display);font-size:9px;font-weight:800;margin-left:2px}
+
+  .plist{flex:none;margin-top:6px;display:flex;flex-direction:column;gap:5px}
+  .prow{display:flex;align-items:center;gap:8px;height:46px;padding:5px 8px;background:var(--cream);border:2px solid var(--ink);border-radius:10px;box-shadow:1.8px 2px 0 var(--ink)}
+  .pav{flex:none;width:30px;height:30px;display:grid;place-items:center;border:2px solid var(--ink);border-radius:50%;color:var(--ink)}
+  .pav svg{width:16px;height:16px}
+  .pav.y{background:var(--yellow)}.pav.b{background:var(--blue);color:var(--cream)}.pav.g{background:var(--green);color:var(--cream)}.pav.r{background:var(--red);color:var(--cream)}.pav.o{background:var(--orangeD);color:var(--cream)}
+  .pav.sm{width:25px;height:25px}
+  .pav.sm svg{width:13px;height:13px}
+  .pinfo{flex:1;min-width:0;line-height:1.15}
+  .pinfo b{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pinfo b em,.me-txt b em{flex:none;font-style:normal;font-family:var(--data);font-size:7.5px;line-height:1;background:var(--ink);color:var(--cream);padding:2px 3px;border-radius:3px}
+  .pinfo small{display:block;margin-top:2px;font-size:9px;font-weight:800;color:var(--soft-ink);white-space:nowrap}
+  .pstate{flex:none;display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 7px;border:1.8px solid var(--ink);border-radius:999px;font-size:9px;font-weight:900;white-space:nowrap}
+  .pstate.ready{background:var(--green);color:var(--cream)}
+  .pstate.host{background:var(--yellow);color:var(--ink)}
+  .pstate.on{border-style:dashed;background:transparent;color:#6D5F4E;border:1.8px dashed rgba(20,20,20,.45)}
+
+  .match{position:relative;flex:none;margin-top:9px;padding:9px 11px 8px;overflow:hidden;background:linear-gradient(160deg,#241C15 0%,#141414 68%);color:var(--cream);border:2.5px solid var(--ink);border-radius:12px;box-shadow:4px 4px 0 var(--yellow)}
+  .match::before{content:"";position:absolute;right:-20px;top:-40px;width:130px;height:130px;border-radius:50%;background:radial-gradient(circle,rgba(255,210,30,.22),rgba(255,210,30,0) 68%);pointer-events:none}
+  .match-head{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .match-tag{display:inline-flex;align-items:center;height:21px;padding:0 6px;background:var(--yellow);color:var(--ink);border:2px solid var(--ink);border-radius:5px;font-size:9px;font-weight:900;letter-spacing:.04em;white-space:nowrap;box-shadow:1.2px 1.2px 0 rgba(0,0,0,.55)}
+  .match-cnt{font-size:9px;font-weight:800;color:rgba(251,247,236,.72);white-space:nowrap}
+  .match-main{position:relative;z-index:1;display:flex;align-items:center;gap:8px;margin-top:6px}
+  .match-stub{flex:none;width:38px;height:38px;display:grid;place-items:center;border:2px solid var(--ink);border-radius:8px;background:repeating-linear-gradient(90deg,#FFD21E 0 6px,#F2BE08 6px 8px);color:var(--ink);font-family:var(--data);font-size:17px;line-height:1}
+  .match-txt{flex:1;min-width:0}
+  .match-txt h3{margin:0;font-family:var(--title);font-size:16.5px;font-weight:400;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .match-txt p{margin:3px 0 0;font-size:9.5px;line-height:1.3;font-weight:700;color:rgba(251,247,236,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cont{position:relative;z-index:1;width:100%;height:40px;margin-top:7px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0;background:linear-gradient(180deg,#FFE15A 0%,#FFD21E 48%,#F2BE08 100%);color:var(--ink);border:2.5px solid var(--ink);border-radius:9px;box-shadow:0 0 0 1.4px var(--cream),2px 2.5px 0 1.4px var(--ink);font-family:var(--title);font-size:17px;line-height:1;white-space:nowrap;cursor:pointer;appearance:none}
+  .cont svg{width:15px;height:15px;flex:none}
+  .cont:active{transform:translateY(1px)}
+  .waitbox{position:relative;z-index:1;width:100%;height:40px;margin-top:7px;display:flex;align-items:center;justify-content:center;gap:6px;background:rgba(251,247,236,.07);color:var(--cream);border:2px dashed rgba(251,247,236,.55);border-radius:9px;font-family:var(--title);font-size:14px;line-height:1;white-space:nowrap}
+  .waitbox svg{width:15px;height:15px;flex:none}
+  .match-note{position:relative;z-index:1;margin:6px 0 0;text-align:center;font-size:9px;line-height:1.3;font-weight:700;color:rgba(251,247,236,.62);white-space:nowrap}
+
+  .me-strip{flex:0 0 34px;height:34px;margin-top:8px;display:flex;align-items:center;gap:7px;padding:0 9px;background:rgba(251,247,236,.8);border:2px solid var(--ink);border-radius:9px;box-shadow:1.6px 2px 0 rgba(20,20,20,.85)}
+  .me-txt{flex:1;min-width:0;line-height:1.1}
+  .me-txt b{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:900;white-space:nowrap}
+  .me-txt small{display:block;font-size:8.5px;font-weight:800;color:var(--soft-ink);margin-top:2px}
+  .me-switch{flex:none;height:24px;padding:0 7px;display:inline-flex;align-items:center;border:2px solid var(--ink);border-radius:6px;background:var(--cream);font-size:9px;font-weight:800;white-space:nowrap}
+
+  .host-row{flex:0 0 38px;height:38px;margin-top:8px;display:flex;align-items:center;gap:8px}
+  .host-copy{flex:1;min-width:0;line-height:1.1}
+  .host-copy b{display:block;font-size:10px;font-weight:900;white-space:nowrap}
+  .host-copy small{display:block;margin-top:2px;font-size:8.5px;font-weight:800;color:rgba(20,20,20,.68);white-space:nowrap}
+  .start-btn{flex:none;width:96px;height:36px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0;border:2px solid var(--ink);border-radius:8px;font-family:var(--title);font-size:13px;line-height:1;white-space:nowrap;cursor:pointer;appearance:none;background:var(--cream);color:var(--ink);box-shadow:0 0 0 1.2px var(--cream),1.8px 2px 0 1.2px var(--ink)}
+  .start-btn.off{opacity:.52;box-shadow:none;background:rgba(251,247,236,.7);border-style:dashed;cursor:not-allowed}
+  .wide-btn{width:100%;height:44px;display:flex;align-items:center;justify-content:center;gap:7px;border:2.5px solid var(--ink);border-radius:10px;font-family:var(--title);font-size:15px;letter-spacing:.4px;cursor:pointer;white-space:nowrap;color:var(--ink);background:var(--cream);box-shadow:0 0 0 1.4px var(--cream),2.5px 3px 0 1.4px var(--ink);appearance:none}
+  .wide-btn.dark{background:linear-gradient(180deg,#3A3026 0%,#1F1812 46%,#0F0C09 100%);color:var(--cream)}
+  .wide-btn svg{width:16px;height:16px;flex:none}
+  .leave-btn{flex:0 0 30px;height:30px;margin-top:5px;display:flex;align-items:center;justify-content:center;gap:5px;padding:0;background:transparent;border:0;font-family:var(--display);font-size:10px;font-weight:800;letter-spacing:.03em;color:rgba(20,20,20,.7);cursor:pointer;appearance:none;white-space:nowrap}
+  .leave-btn svg{width:13px;height:13px;flex:none}
+  .lobby-tip{flex:0 0 24px;height:24px;margin-top:auto;padding-bottom:8px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:10px;font-weight:800;letter-spacing:.1px;white-space:nowrap}
+  .lobby-tip svg{width:12px;height:12px;flex:none}
+
+  /* ══════════ 恢复中（深色） ══════════ */
+  .loading{padding-bottom:16px}
+  .ld-head{margin-top:24px}
+  .ld-kicker{font-family:var(--data);font-size:9px;letter-spacing:.14em;color:rgba(251,247,236,.55)}
+  .ld-head h2{margin:5px 0 0;font-family:var(--title);font-size:40px;line-height:1.06;font-weight:400;color:var(--cream);white-space:nowrap}
+  .ld-head p{margin:6px 0 0;font-size:11.5px;line-height:1.5;font-weight:600;color:rgba(251,247,236,.7)}
+  .ld-ticket{flex:none;display:flex;align-items:center;gap:8px;margin-top:15px;padding:9px 10px;background:var(--cream);color:var(--ink);border:2.5px solid var(--ink);border-radius:11px;box-shadow:3px 4px 0 var(--yellow)}
+  .ld-stub{flex:none;width:38px;height:38px;display:grid;place-items:center;border:2px solid var(--ink);border-radius:7px;background:repeating-linear-gradient(90deg,#FFD21E 0 6px,#F2BE08 6px 8px);font-family:var(--data);font-size:16px;line-height:1}
+  .ld-txt{flex:1;min-width:0}
+  .ld-txt b{display:block;font-family:var(--title);font-size:14px;font-weight:400;line-height:1.15;white-space:nowrap}
+  .ld-txt small{display:block;margin-top:2px;font-size:9.5px;line-height:1.25;font-weight:800;color:var(--soft-ink);white-space:nowrap}
+
+  .ld-orbit{position:relative;flex:none;width:212px;height:212px;margin:22px auto 8px;display:grid;place-items:center;cursor:pointer}
+  .ld-orbit .ring{position:absolute;border-radius:50%;border:2px solid rgba(251,247,236,.16)}
+  .ld-orbit .r1{width:78px;height:78px}
+  .ld-orbit .r2{width:144px;height:144px}
+  .ld-orbit .r3{width:210px;height:210px;border-style:dashed;border-color:rgba(255,210,30,.32)}
+  .ld-orbit .orbit{position:absolute;inset:0;animation:spin 3.6s linear infinite}
+  .ld-orbit .orbit i{position:absolute;left:50%;top:4px;width:15px;height:15px;margin-left:-7.5px;border-radius:50%;background:var(--yellow);border:2px solid var(--ink);box-shadow:0 0 0 5px rgba(255,210,30,.2)}
+  .ld-core{position:relative;z-index:2;width:88px;height:88px;display:grid;place-items:center;background:linear-gradient(180deg,#FFE15A,#FFD21E 55%,#F2BE08);color:var(--ink);border:2.5px solid var(--ink);border-radius:22px;box-shadow:5px 6px 0 var(--ink)}
+  .ld-core svg{width:41px;height:41px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .ld-steps{flex:none;margin-top:13px;padding:9px 13px 7px;background:var(--paper);color:var(--ink);border:2.5px solid var(--ink);border-radius:13px;box-shadow:4px 5px 0 rgba(255,255,255,.22)}
+  .ld-step{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1.5px dashed rgba(20,20,20,.2)}
+  .ld-step:last-child{border-bottom:0}
+  .ld-step .sn{flex:none;width:25px;height:25px;display:grid;place-items:center;background:var(--cream);border:2px solid var(--ink);border-radius:7px;font-family:var(--data);font-size:8.5px;line-height:1;opacity:.45}
+  .ld-step div{flex:1;min-width:0}
+  .ld-step b{display:block;font-size:12px;line-height:1.15;font-weight:900;opacity:.45}
+  .ld-step small{display:block;margin-top:1px;font-size:9.5px;line-height:1.25;font-weight:700;color:var(--soft-ink);opacity:.45}
+  .ld-step .ind{flex:none;width:10px;height:10px;border:1.7px solid var(--ink);border-radius:50%;background:#E8DBC6;opacity:.45}
+  .ld-step.done .sn{background:var(--green);color:var(--cream);opacity:1}
+  .ld-step.done b,.ld-step.done small{opacity:.78}
+  .ld-step.done .ind{background:var(--green);opacity:1;border-color:var(--ink)}
+  .ld-step.active .sn{background:var(--yellow);opacity:1}
+  .ld-step.active b,.ld-step.active small,.ld-step.active .ind{opacity:1}
+  .ld-step.active .ind{background:var(--yellow);box-shadow:0 0 0 4px rgba(255,210,30,.25)}
+  .ld-note{display:flex;align-items:flex-start;justify-content:center;gap:5px;margin-top:auto;padding-top:12px;font-size:10px;line-height:1.45;font-weight:700;color:rgba(251,247,236,.66);white-space:nowrap}
+  .ld-note svg{flex:none;width:12px;height:12px;margin-top:1px}
+
+  /* ══════════ 恢复成功（牌桌示例） ══════════ */
+  .resumed{padding:0;background:#141414;color:var(--ink)}
+  .resumed::before{display:none}
+  .resumed .board-shot{position:absolute;inset:0;z-index:0;overflow:hidden}
+  .resumed .board-shot img{position:absolute;left:-33px;top:-150px;width:441px;height:auto;display:block;filter:saturate(.96) brightness(.92)}
+  .resumed .board-shade{position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(20,20,20,.7) 0%,rgba(20,20,20,.14) 26%,rgba(20,20,20,.1) 62%,rgba(20,20,20,.55) 100%)}
+  .resumed .layer{position:relative;z-index:2;flex:1;display:flex;flex-direction:column;padding:18px 14px 16px}
+  .resume-toast{display:flex;align-items:center;gap:8px;padding:8px 9px;background:var(--cream);border:2.5px solid var(--ink);border-radius:11px;box-shadow:3px 4px 0 var(--yellow)}
+  .rt-stub{flex:none;width:36px;height:36px;display:grid;place-items:center;border:2px solid var(--ink);border-radius:7px;background:repeating-linear-gradient(90deg,#FFD21E 0 6px,#F2BE08 6px 8px);font-family:var(--data);font-size:16px;line-height:1}
+  .rt-txt{flex:1;min-width:0}
+  .rt-txt b{display:block;font-family:var(--title);font-size:14px;font-weight:400;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rt-txt small{display:block;margin-top:2px;font-size:9px;line-height:1.25;font-weight:800;color:var(--soft-ink);white-space:nowrap}
+  .rt-ok{flex:none;width:28px;height:28px;display:grid;place-items:center;background:var(--green);color:var(--cream);border:2px solid var(--ink);border-radius:50%;box-shadow:1.5px 1.8px 0 var(--ink)}
+  .rt-ok svg{width:14px;height:14px}
+  .resumed .shot-cap{margin-top:auto;align-self:center;display:inline-flex;align-items:center;gap:5px;padding:5px 9px;background:rgba(20,20,20,.78);color:var(--cream);border:2px solid var(--cream);border-radius:8px;font-size:9.5px;font-weight:800;letter-spacing:.02em;white-space:nowrap}
+
+  /* ══════════ 状态机侧卡（第二行第 3 列） ══════════ */
+  .flowcard{height:812px;display:flex;flex-direction:column;background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;box-shadow:4px 5px 0 var(--ink);padding:16px 15px}
+  .fc-kicker{font-family:var(--data);font-size:9px;letter-spacing:.12em;color:var(--soft-ink)}
+  .flowcard h3{margin:4px 0 0;font-family:var(--title);font-size:23px;font-weight:400;line-height:1.15}
+  .fc-lead{margin:8px 0 0;font-size:11px;line-height:1.55;font-weight:600;color:#3E352C}
+  .fc-steps{margin-top:13px;display:flex;flex-direction:column}
+  .fstep{display:flex;align-items:center;gap:9px;padding:9px 9px;background:var(--cream);border:2px solid var(--ink);border-radius:10px;box-shadow:2px 2.5px 0 var(--ink)}
+  .fstep.on{background:var(--yellow)}
+  .fstep.dark{background:var(--ink);color:var(--cream)}
+  .fdot{flex:none;width:12px;height:12px;border:2px solid var(--ink);border-radius:50%;background:#E8DBC6}
+  .fstep.on .fdot{background:var(--ink)}
+  .fstep.dark .fdot{background:var(--red);border-color:var(--cream)}
+  .fstep div{flex:1;min-width:0}
+  .fstep b{display:block;font-family:var(--title);font-size:14px;line-height:1.1;font-weight:400;white-space:nowrap}
+  .fstep small{display:block;margin-top:3px;font-size:9.5px;line-height:1.35;font-weight:700;color:var(--soft-ink)}
+  .fstep.dark small{color:rgba(251,247,236,.7)}
+  .fstep em{flex:none;font-style:normal;font-family:var(--data);font-size:8px;letter-spacing:.04em;white-space:nowrap;opacity:.8}
+  .farrow{padding:4px 0 4px 20px;font-size:9.5px;line-height:1.35;font-weight:800;color:var(--soft-ink)}
+  .fbranch{display:flex;gap:7px;margin-top:2px}
+  .fb{flex:1;padding:8px;border:2px solid var(--ink);border-radius:9px;background:var(--cream)}
+  .fb.ok{background:#E5F3EA}
+  .fb.fail{background:#FBE9E1}
+  .fb b{display:block;font-size:10px;font-weight:900}
+  .fb small{display:block;margin-top:3px;font-size:9px;line-height:1.4;font-weight:700;color:#3E352C}
+  .fc-divider{height:0;border-top:2px dashed rgba(20,20,20,.4);margin:13px 0 11px}
+  .flowcard h4{margin:0 0 6px;font-family:var(--title);font-size:14px;font-weight:400}
+  ul.fc-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  ul.fc-list li{position:relative;padding-left:16px;font-size:10px;line-height:1.45;font-weight:600;color:#3E352C}
+  ul.fc-list li::before{content:"";position:absolute;left:1px;top:5px;width:6px;height:6px;background:var(--red);border:1.5px solid var(--ink);transform:rotate(45deg)}
+  .fc-note{margin-top:auto;padding:9px 10px;background:var(--ink);color:var(--cream);border:2px solid var(--ink);border-radius:9px;font-size:10px;line-height:1.5;font-weight:600}
+  .fc-note b{color:var(--yellow);font-weight:900}
+
+  /* ══════════ 说明侧栏 ══════════ */
+  .panel{background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;box-shadow:4px 5px 0 var(--ink);padding:16px 16px 17px}
+  .panel-kicker{font-family:var(--data);font-size:9px;letter-spacing:.12em;color:var(--soft-ink)}
+  .panel h2{margin:3px 0 0;font-family:var(--title);font-size:22px;font-weight:400;line-height:1.15}
+  .panel-lead{margin:7px 0 0;font-size:11px;line-height:1.5;font-weight:600;color:#3E352C}
+  ol.rules{margin:11px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px;counter-reset:r}
+  ol.rules li{position:relative;padding-left:23px;font-size:10.5px;line-height:1.48;font-weight:600;color:#3E352C;counter-increment:r}
+  ol.rules li::before{content:counter(r,decimal-leading-zero);position:absolute;left:0;top:1px;width:17px;height:17px;display:grid;place-items:center;background:var(--yellow);border:1.5px solid var(--ink);border-radius:5px;font-family:var(--data);font-size:7px;line-height:1;color:var(--ink)}
+  ol.rules b{color:var(--ink);font-weight:900}
+  .callout{margin-top:11px;padding:9px 10px;background:var(--ink);color:var(--cream);border:2px solid var(--ink);border-radius:9px;font-size:10px;line-height:1.55;font-weight:600}
+  .callout b{color:var(--yellow);font-weight:900}
+  .panel-divider{height:0;border-top:2px dashed rgba(20,20,20,.45);margin:12px 0 10px}
+  .panel-note{font-size:10px;line-height:1.55;font-weight:600;color:#3E352C;margin:0}
+  .panel-note b{font-weight:900;color:var(--ink)}
+  .data-list{display:flex;flex-direction:column;gap:5px;margin:10px 0 0;font-size:10px;line-height:1.48;font-weight:600;color:#3E352C}
+  .data-list span{display:block;padding-left:10px;position:relative}
+  .data-list span::before{content:"";position:absolute;left:0;top:5px;width:5px;height:5px;background:var(--yellow);border:1.2px solid var(--ink);transform:rotate(45deg)}
+  .data-list b{color:var(--ink);font-weight:900}
+  .spec .panel:first-child{position:relative}
+
+  /* ══════════ 单屏预览模式 ══════════ */
+  body.single-view{background:#E9E2D3}
+  body.single-view .board{display:block;width:375px;margin:0 auto;padding:0}
+  body.single-view .head,body.single-view .spec,body.single-view .cap{display:none}
+  body.single-view .col{display:none}
+  body.single-view .col.active{display:block}
+  body.single-view .phone{box-shadow:none}
+  @media print{body{background:#fff}.board{margin:0}}
+</style>
+</head>
+<body>
+<main class="board" id="board">
+  <header class="head">
+    <div>
+      <div class="eyebrow">P1 · LOBBY RESUME · INTERACTION DESIGN v1</div>
+      <h1>房间大厅 · 原班到齐继续对局</h1>
+    </div>
+    <div class="head-meta">
+      增量设计 · 2026-12-17
+      <b>375 × 812 · 延续 p1-home-v7 票务海报风</b>
+    </div>
+  </header>
+
+  <!-- ═══════════ 01 未满足 ═══════════ -->
+  <section class="col" data-screen="unmatched">
+    <div class="cap"><span class="num">01</span><div>大厅 · 成员不匹配<small>满员 6/6，但原班 4 人只到 3 人且混入 3 名非原班玩家；玩家列表下不出现“继续对局”</small></div></div>
+    <div class="phone lobby">
+      <header class="subbar">
+        <button class="back" type="button" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg></button>
+        <div class="page-ttl">房间大厅<small>ROOM LOBBY</small></div>
+        <span class="role host">房主 / HOST</span>
+      </header>
+
+      <section class="room">
+        <div class="room-stub"><span class="no">NO.01</span><span class="code">MA</span><span class="serial">T-47651</span></div>
+        <div class="room-main">
+          <div class="room-top"><h2>深夜加赛房</h2><span class="room-code">#47651</span></div>
+          <div class="room-en">MAGICAL ATHLETE · LOCAL ROOM</div>
+          <div class="room-pills"><span class="lpill"><i class="dot-blue"></i>胡闹运动会</span><span class="lpill"><i class="dot-red"></i>本地联机</span></div>
+        </div>
+      </section>
+
+      <div class="game-row">
+        <span class="game-lab">游戏</span>
+        <button class="chip on" type="button">胡闹运动会</button>
+        <button class="chip" type="button">璀璨宝石对决</button>
+      </div>
+
+      <div class="lsec">
+        <span class="lsec-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c1.2-3 3.2-4.4 6-4.4s4.8 1.4 6 4.4"/><circle cx="17" cy="9" r="2.4"/><path d="M15 20c.8-2.4 2.2-3.5 4-3.5"/></svg>玩家</span>
+        <span class="lsec-en">PLAYERS</span>
+        <span class="lsec-line"></span>
+        <span class="lsec-n">6<small>/6 人</small></span>
+      </div>
+      <div class="plist">
+        <div class="prow">
+          <span class="pav y"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家218 <em>你</em></b><small>房主 · 在线</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+        <div class="prow">
+          <span class="pav b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家125</b><small>在线</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+        <div class="prow">
+          <span class="pav o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家480</b><small>在线</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+        <div class="prow">
+          <span class="pav g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家360</b><small>在线 · 非原班成员</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+        <div class="prow">
+          <span class="pav b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家777</b><small>在线 · 非原班成员</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+        <div class="prow">
+          <span class="pav r"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家999</b><small>在线 · 非原班成员</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+      </div>
+
+      <div class="me-strip">
+        <span class="pav y sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+        <div class="me-txt"><b>玩家218 <em>你</em></b><small>我的状态</small></div>
+        <span class="pstate ready">已准备</span>
+        <span class="me-switch">取消准备</span>
+      </div>
+      <div class="host-row">
+        <div class="host-copy"><b>开始新对局</b><small>成员与原班不一致，暂无“继续对局”</small></div>
+        <button class="start-btn" type="button">开始游戏</button>
+      </div>
+      <button class="leave-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M15 8l4 4-4 4"/><path d="M19 12H9"/></svg>
+        离开房间
+      </button>
+      <div class="lobby-tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>同一 Wi-Fi · 本地联机发现房间</div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 02 房主满足 ═══════════ -->
+  <section class="col" data-screen="lobby_host">
+    <div class="cap"><span class="num">02</span><div>大厅 · 原班到齐（房主）<small>同游戏 + 原班 4/4 在线 + 原房主在房主位 → 卡片实时出现；房主未准备不影响</small></div></div>
+    <div class="phone lobby">
+      <header class="subbar">
+        <button class="back" type="button" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg></button>
+        <div class="page-ttl">房间大厅<small>ROOM LOBBY</small></div>
+        <span class="role host">房主 / HOST</span>
+      </header>
+
+      <section class="room">
+        <div class="room-stub"><span class="no">NO.01</span><span class="code">MA</span><span class="serial">T-47651</span></div>
+        <div class="room-main">
+          <div class="room-top"><h2>深夜加赛房</h2><span class="room-code">#47651</span></div>
+          <div class="room-en">MAGICAL ATHLETE · LOCAL ROOM</div>
+          <div class="room-pills"><span class="lpill"><i class="dot-blue"></i>胡闹运动会</span><span class="lpill"><i class="dot-red"></i>本地联机</span></div>
+        </div>
+      </section>
+
+      <div class="game-row">
+        <span class="game-lab">游戏</span>
+        <button class="chip on" type="button">胡闹运动会</button>
+        <button class="chip" type="button">璀璨宝石对决</button>
+      </div>
+
+      <div class="lsec">
+        <span class="lsec-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c1.2-3 3.2-4.4 6-4.4s4.8 1.4 6 4.4"/><circle cx="17" cy="9" r="2.4"/><path d="M15 20c.8-2.4 2.2-3.5 4-3.5"/></svg>玩家</span>
+        <span class="lsec-en">PLAYERS</span>
+        <span class="lsec-line"></span>
+        <span class="lsec-n">4<small>/6 人</small></span>
+      </div>
+      <div class="plist">
+        <div class="prow">
+          <span class="pav y"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家218 <em>你</em></b><small>房主 · 在线</small></div>
+          <span class="pstate host">房主</span>
+        </div>
+        <div class="prow">
+          <span class="pav b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家125</b><small>在线</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+        <div class="prow">
+          <span class="pav o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家480</b><small>在线</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+        <div class="prow">
+          <span class="pav r"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家610</b><small>在线</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+      </div>
+
+      <section class="match">
+        <div class="match-head">
+          <span class="match-tag">上局未完成 · PAUSED MATCH</span>
+          <span class="match-cnt">原班 4/4 · 已到齐</span>
+        </div>
+        <div class="match-main">
+          <div class="match-stub">MA</div>
+          <div class="match-txt">
+            <h3>胡闹运动会 · 第 2 场</h3>
+            <p>4 人桌 · 中断于 12-17 12:20 · 玩家 218 / 125 / 480 / 610</p>
+          </div>
+        </div>
+        <button class="cont" type="button" data-goto="resuming">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5 20 12 7 19.5z"/></svg>
+          继续对局
+        </button>
+        <p class="match-note">直接读取上局进度，不开启新对局 · 无需重新准备</p>
+      </section>
+
+      <div class="me-strip">
+        <span class="pav y sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+        <div class="me-txt"><b>玩家218 <em>你</em></b><small>我的状态 · 开始新局前需要先准备</small></div>
+        <span class="pstate on">未准备</span>
+        <span class="me-switch">准备</span>
+      </div>
+      <div class="host-row">
+        <div class="host-copy"><b>或开始新对局</b><small>不删除上局中断记录 · 需全员准备</small></div>
+        <button class="start-btn off" type="button" disabled>开始游戏</button>
+      </div>
+      <button class="leave-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M15 8l4 4-4 4"/><path d="M19 12H9"/></svg>
+        离开房间
+      </button>
+      <div class="lobby-tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>同一 Wi-Fi · 本地联机发现房间</div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 03 客机满足 ═══════════ -->
+  <section class="col" data-screen="lobby_guest">
+    <div class="cap"><span class="num">03</span><div>大厅 · 原班到齐（客机）<small>同一张卡片只显示“等待房主继续上局”；房主点击后客机自动跟随</small></div></div>
+    <div class="phone lobby">
+      <header class="subbar">
+        <button class="back" type="button" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></svg></button>
+        <div class="page-ttl">房间大厅<small>ROOM LOBBY</small></div>
+        <span class="role guest">客机 / GUEST</span>
+      </header>
+
+      <section class="room">
+        <div class="room-stub"><span class="no">NO.01</span><span class="code">MA</span><span class="serial">T-47651</span></div>
+        <div class="room-main">
+          <div class="room-top"><h2>深夜加赛房</h2><span class="room-code">#47651</span></div>
+          <div class="room-en">MAGICAL ATHLETE · LOCAL ROOM</div>
+          <div class="room-pills"><span class="lpill"><i class="dot-blue"></i>胡闹运动会</span><span class="lpill"><i class="dot-red"></i>本地联机</span></div>
+        </div>
+      </section>
+
+      <div class="game-row">
+        <span class="game-lab">本局</span>
+        <div class="game-readonly"><b>胡闹运动会</b><span>由房主选择</span></div>
+      </div>
+
+      <div class="lsec">
+        <span class="lsec-tag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c1.2-3 3.2-4.4 6-4.4s4.8 1.4 6 4.4"/><circle cx="17" cy="9" r="2.4"/><path d="M15 20c.8-2.4 2.2-3.5 4-3.5"/></svg>玩家</span>
+        <span class="lsec-en">PLAYERS</span>
+        <span class="lsec-line"></span>
+        <span class="lsec-n">4<small>/6 人</small></span>
+      </div>
+      <div class="plist">
+        <div class="prow">
+          <span class="pav y"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家218</b><small>房主 · 在线</small></div>
+          <span class="pstate host">房主</span>
+        </div>
+        <div class="prow">
+          <span class="pav b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家125 <em>你</em></b><small>在线</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+        <div class="prow">
+          <span class="pav o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家480</b><small>在线</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+        <div class="prow">
+          <span class="pav r"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+          <div class="pinfo"><b>玩家610</b><small>在线</small></div>
+          <span class="pstate ready">已准备</span>
+        </div>
+      </div>
+
+      <section class="match">
+        <div class="match-head">
+          <span class="match-tag">上局未完成 · PAUSED MATCH</span>
+          <span class="match-cnt">原班 4/4 · 已到齐</span>
+        </div>
+        <div class="match-main">
+          <div class="match-stub">MA</div>
+          <div class="match-txt">
+            <h3>胡闹运动会 · 第 2 场</h3>
+            <p>4 人桌 · 中断于 12-17 12:20 · 玩家 218 / 125 / 480 / 610</p>
+          </div>
+        </div>
+        <div class="waitbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12"/><path d="M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/></svg>
+          等待房主继续上局
+        </div>
+        <p class="match-note">房主点击继续后，你会自动回到牌桌</p>
+      </section>
+
+      <div class="me-strip">
+        <span class="pav b sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.4-3.4 3.8-5 7-5s5.6 1.6 7 5"/></svg></span>
+        <div class="me-txt"><b>玩家125 <em>你</em></b><small>我的状态</small></div>
+        <span class="pstate ready">已准备</span>
+        <span class="me-switch">取消准备</span>
+      </div>
+      <button class="leave-btn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M15 8l4 4-4 4"/><path d="M19 12H9"/></svg>
+        离开房间
+      </button>
+      <div class="lobby-tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>同一 Wi-Fi · 本地联机发现房间</div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 04 恢复中 ═══════════ -->
+  <section class="col" data-screen="resuming">
+    <div class="cap"><span class="num">04</span><div>点击后 · 正在恢复对局<small>不弹二次确认；房间锁定并全员同步加载；客机无需操作</small></div></div>
+    <div class="phone loading dark">
+      <header class="topbar">
+        <div class="lan-tag yellow-dot">
+          <span class="lan-dot"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v13H4z"/><path d="M3 4h18v3H3z"/><path d="M9 11h6"/></svg>
+          <span>正在恢复</span>
+        </div>
+        <span class="top-stamp">RESTORING / 04</span>
+      </header>
+
+      <div class="ld-head">
+        <div class="ld-kicker">RESTORE IN PROGRESS</div>
+        <h2>正在恢复对局…</h2>
+        <p>上局进度正在载入，全员将一起回到牌桌。<br>房主触发后，其他玩家自动同步，无需再点任何按钮。</p>
+      </div>
+
+      <div class="ld-ticket">
+        <div class="ld-stub">MA</div>
+        <div class="ld-txt">
+          <b>胡闹运动会 · 第 2 场</b>
+          <small>4 人桌 · 中断于 12-17 12:20 · 原班 4 人</small>
+        </div>
+      </div>
+
+      <div class="ld-orbit" data-goto="resumed" title="点击模拟恢复完成">
+        <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
+        <span class="orbit"><i></i></span>
+        <div class="ld-core">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v13H4z"/><path d="M3 4h18v3H3z"/><path d="M9 11h6"/></svg>
+        </div>
+      </div>
+
+      <div class="ld-steps">
+        <div class="ld-step done">
+          <span class="sn">01</span>
+          <div><b>核对原班玩家</b><small>4/4 原班到齐 · 游戏类型一致</small></div>
+          <span class="ind"></span>
+        </div>
+        <div class="ld-step active">
+          <span class="sn">02</span>
+          <div><b>读取对局档案</b><small>正在载入上局状态与座位</small></div>
+          <span class="ind"></span>
+        </div>
+        <div class="ld-step pending">
+          <span class="sn">03</span>
+          <div><b>回到牌桌</b><small>恢复后全员自动进入第 2 场</small></div>
+          <span class="ind"></span>
+        </div>
+      </div>
+
+      <div class="ld-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        请保持设备在线，恢复期间请勿离开房间
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 05 恢复成功 ═══════════ -->
+  <section class="col" data-screen="resumed">
+    <div class="cap"><span class="num">05</span><div>恢复完成 · 回到牌桌<small>顶部轻提示停留约 2 秒后自动消失；不打断对局，也不挡住操作</small></div></div>
+    <div class="phone resumed">
+      <div class="board-shot"><img src="assets/ma-board.png" alt="胡闹运动会牌桌示例画面"></div>
+      <div class="board-shade"></div>
+      <div class="layer">
+        <div class="resume-toast">
+          <div class="rt-stub">MA</div>
+          <div class="rt-txt">
+            <b>已恢复上局 · 胡闹运动会 第 2 场</b>
+            <small>从第 2/4 场继续 · 2 秒后提示自动消失</small>
+          </div>
+          <span class="rt-ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg></span>
+        </div>
+        <div class="shot-cap">示例牌桌画面 · 提示不阻挡操作</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 状态流侧卡 ═══════════ -->
+  <section class="col" data-screen="flow">
+    <div class="cap"><span class="num">≡</span><div>状态机 · 卡片何时出现 / 消失<small>随大厅成员与游戏类型实时判断；不需要刷新或重进房间</small></div></div>
+    <aside class="flowcard">
+      <div class="fc-kicker">MATCH DETECTION / LIVE</div>
+      <h3>卡片实时跟随大厅状态</h3>
+      <p class="fc-lead">只有全部条件满足时，玩家列表下方才出现“上局未完成”卡片；任一条件失效，卡片立即收起。</p>
+      <div class="fc-steps">
+        <div class="fstep">
+          <span class="fdot"></span>
+          <div><b>未满足</b><small>原班未到齐、游戏不同，或房间含非原班成员</small></div>
+          <em>NO CARD</em>
+        </div>
+        <div class="farrow">↓ 原班玩家到齐且全部在线</div>
+        <div class="fstep on">
+          <span class="fdot"></span>
+          <div><b>满足条件</b><small>同游戏 · 原班 4/4 在线 · 原房主在房主位</small></div>
+          <em>CARD ON</em>
+        </div>
+        <div class="farrow">↓ 房主点击「继续对局」</div>
+        <div class="fstep dark">
+          <span class="fdot"></span>
+          <div><b>恢复中</b><small>大厅锁定 → 全员同步加载；客机无需操作</small></div>
+          <em>LOADING</em>
+        </div>
+        <div class="farrow">✓ 成功回到旧牌桌　/　✕ 失败留在当前大厅</div>
+        <div class="fbranch">
+          <div class="fb ok"><b>成功</b><small>直接进入上局；提示约 2 秒后消失</small></div>
+          <div class="fb fail"><b>失败 / 有人离开</b><small>取消恢复并说明原因；记录仍保留</small></div>
+        </div>
+      </div>
+      <div class="fc-divider"></div>
+      <h4>卡片会立刻消失的情况</h4>
+      <ul class="fc-list">
+        <li>原班玩家未到齐，或房间内出现非原班成员</li>
+        <li>房主把本局游戏切到另一种</li>
+        <li>某位原班玩家离线 / 离开房间</li>
+        <li>记录已完成、被删除或版本不兼容</li>
+        <li>当前房主不是该记录的原房主（本版不支持移交）</li>
+      </ul>
+      <div class="fc-note"><b>只由房主触发：</b>客机端卡片只显示“等待房主继续上局”；房主点击后客机会自动进入恢复流程。大厅不自动恢复旧局。</div>
+    </aside>
+  </section>
+
+  <!-- ═══════════ 规则侧栏 ═══════════ -->
+  <aside class="spec">
+    <div class="panel">
+      <div class="panel-kicker">RESUME IN LOBBY / WHEN ALL TRUE</div>
+      <h2>什么时候出现？</h2>
+      <p class="panel-lead">在新建房间的大厅里，玩家列表下方实时检测中断记录。不是自动恢复：只有房主点击“继续对局”才会回到旧牌桌。</p>
+      <ol class="rules">
+        <li><b>同一种游戏</b>：大厅本局游戏与中断记录一致（胡闹运动会 / 璀璨宝石对决）。房主切换游戏会立刻重新判断。</li>
+        <li><b>原班玩家完全一致</b>：当前大厅成员集合 = 中断记录的全部参与者，且全部在线；按稳定玩家身份匹配，不按昵称。</li>
+        <li><b>本机是原房主</b>：只有持有该局权威快照的原房主创建的大厅才会出现；原房主以客机加入时本版不恢复。</li>
+        <li><b>记录仍可恢复</b>：状态为中断、存档完整且版本兼容；已完成记录不参与匹配。</li>
+      </ol>
+      <div class="callout"><b>不需要重新准备。</b>原班到齐即可出现；“开始游戏”仍按现有规则要求人数与全员准备。多条符合时默认最近一条，并显示“还有 N 条可继续”。</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-kicker">HOST / GUEST / EDGE</div>
+      <h2>交互约定</h2>
+      <div class="data-list">
+        <span><b>位置</b>玩家列表之后、“我的信息”之前；不挤进房主操作区。</span>
+        <span><b>房主</b>看到“继续对局”主按钮；点击即恢复，不弹二次确认。</span>
+        <span><b>客机</b>看到“等待房主继续上局”；房主点击后自动进入加载，无需再操作。</span>
+        <span><b>恢复中</b>所有入口锁定；进度三行“核对玩家 → 读取档案 → 回到牌桌”。</span>
+        <span><b>失败</b>留在当前大厅并 Toast 说明原因；中断记录保留，可重试。</span>
+        <span><b>开始新对局</b>允许；不删除旧中断记录，旧记录之后仍可在战绩页恢复。</span>
+      </div>
+      <div class="panel-divider"></div>
+      <p class="panel-note">示例数据沿用上一份历史稿：<b>胡闹运动会 · 第2场 · 4人桌 · 中断于 12-17 12:20</b>（玩家218 / 125 / 480 / 610）。本页只设计大厅入口；完整需求与待优化项见测试报告 §4。</p>
+    </div>
+  </aside>
+</main>
+
+<script>
+(function(){
+  var screenMap = {
+    unmatched:'unmatched', lobby_host:'lobby_host', lobby_guest:'lobby_guest',
+    resuming:'resuming', resumed:'resumed'
+  };
+  function setSingle(view){
+    var mapped = screenMap[view];
+    if (!mapped) { view = null; mapped = null; }
+    document.body.classList.toggle('single-view', !!view);
+    document.querySelectorAll('.col[data-screen]').forEach(function(col){
+      col.classList.toggle('active', mapped === col.dataset.screen);
+    });
+    if (view) {
+      history.replaceState(null, '', '?view=' + view);
+    } else {
+      history.replaceState(null, '', location.pathname);
+    }
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-goto]').forEach(function(el){
+    el.addEventListener('click', function(ev){
+      ev.preventDefault();
+      ev.stopPropagation();
+      setSingle(el.getAttribute('data-goto'));
+    });
+  });
+  document.addEventListener('keydown', function(ev){
+    if (ev.key === 'Escape' && document.body.classList.contains('single-view')) {
+      setSingle(null);
+    }
+  });
+  var initial = new URLSearchParams(location.search).get('view');
+  if (initial) setSingle(initial);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=375"/>
+<title>MA 狂野荒野地图改版 · 圆角指示牌预览</title>
+<style>
+@font-face{font-family:'NotoSC';src:url('fonts/NotoSansSC-VF.ttf') format('truetype');font-weight:100 900;font-style:normal;font-display:block;}
+@font-face{font-family:'STHupo';src:url('fonts/STHUPO.TTF') format('truetype');font-display:block;}
+@font-face{font-family:'Cooper';src:url('fonts/COOPBL.TTF') format('truetype');font-display:block;}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{background:radial-gradient(ellipse at 50% 40%,#2b2319 0%,#17120d 70%,#0d0a07 100%);font-family:'NotoSC',sans-serif;color:#e8d8b4;-webkit-font-smoothing:antialiased;overflow:hidden;}
+.single{width:100vw;height:100vh;display:grid;place-items:center;}
+.phone{width:375px;height:812px;position:relative;box-shadow:0 0 0 2px #0c0906,0 18px 50px rgba(0,0,0,.65);}
+.screen{width:375px;height:812px;position:relative;overflow:hidden;background:#E5B071;}
+.screen svg{display:block;width:375px;height:812px;}
+#sheet-view{display:none;}
+body.arrows .single{display:none;}
+body.arrows #sheet-view{display:block;}
+body.arrows{background:#F3E2C4;}
+.sheet-root{width:620px;height:400px;overflow:hidden;position:relative;background:#F3E2C4;}
+.sheet-root svg{display:block;width:620px;height:400px;}
+</style>
+</head>
+<body>
+<div class="single"><div class="phone"><div class="screen" id="map-scene"></div></div></div>
+<div id="sheet-view"><div class="sheet-root" id="sheet-scene"></div></div>
+<script>
+/* ============================================================
+   狂野荒野地图改版 · 概念预览 (只读设计稿，不是 app 资源)
+   ============================================================ */
+const C = {
+  ink:'#17110C', inkSoft:'#2B2620', cream:'#FFF4DE', paper:'#F7E8CC',
+  sand:'#E5B071', sandLight:'#F1C98E', sandDark:'#C58444',
+  canyon:'#B95834', canyonLight:'#DD7B4A', canyonDark:'#82351F',
+  cactus:'#3D8C68', cactusDark:'#296049', teal:'#1D8A8A',
+  yellow:'#FFD21E', yellowDeep:'#F2BE08', orange:'#FF6B2C', accent:'#CC3E0A',
+  wood:'#9A6339', woodDark:'#5D3B22',
+  blue:'#1F44D9', red:'#FF2D2D', green:'#2E8B57', purple:'#7A3EB1',
+  seatOrange:'#E07B1A', pink:'#D81B7A'
+};
+const COL = [26,72,118,164,210,256.6,302.6,348];
+const ROW = [162,258,354,450];
+const SEAT_COLORS = [C.blue,C.red,C.green,C.purple,C.seatOrange,C.pink];
+function seatColor(i){ return SEAT_COLORS[((i%6)+6)%6]; }
+function stationAt(i){
+  const row = Math.floor(i/8), k = i%8;
+  const col = row%2 === 0 ? k : 7-k;
+  return {x:COL[col], y:ROW[row]};
+}
+const SPECIALS = {
+  3:{type:'fwd', n:'2'},
+  7:{type:'banana'},
+  11:{type:'cake'},
+  14:{type:'mud', n:'1'},
+  18:{type:'cake'},
+  22:{type:'banana'},
+  26:{type:'back', n:'3'}
+};
+function f1(v){ return (Math.round(v*10)/10).toString(); }
+function starPath(cx,cy,r,inner=0.45){
+  const pts=[];
+  for(let i=0;i<10;i++){
+    const a=-Math.PI/2 + i*Math.PI/5;
+    const rr=i%2 ? r*inner : r;
+    pts.push(`${f1(cx+Math.cos(a)*rr)},${f1(cy+Math.sin(a)*rr)}`);
+  }
+  return 'M'+pts.join(' L')+' Z';
+}
+function starSVG(cx,cy,r,fill,stroke=C.ink,sw=1){
+  return `<path d="${starPath(cx,cy,r)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+}
+function ellipseShadow(cx,cy,rx,ry,op=.22){
+  return `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#3A2415" opacity="${op}"/>`;
+}
+
+/* ---------- 通用小道具 ---------- */
+function cactusSVG(x,y,s=1,flip=1){
+  return `<g transform="translate(${x} ${y}) scale(${flip*s} ${s})">
+    ${ellipseShadow(3,1,16,5)}
+    <g fill="none" stroke="${C.ink}" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0 V-38"/>
+      <path d="M0 -23 V-31 Q0 -35 -4 -35 H-9 Q-13 -35 -13 -39 V-47"/>
+      <path d="M0 -15 Q7 -15 7 -20 V-28 Q7 -32 11 -32 H12 Q16 -32 16 -36 V-40"/>
+    </g>
+    <g fill="none" stroke="${C.cactus}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 0 V-38"/>
+      <path d="M0 -23 V-31 Q0 -35 -4 -35 H-9 Q-13 -35 -13 -39 V-47"/>
+      <path d="M0 -15 Q7 -15 7 -20 V-28 Q7 -32 11 -32 H12 Q16 -32 16 -36 V-40"/>
+    </g>
+    <path d="M-1 -12 V-29 M-9 -38 V-44 M13 -34 V-38" fill="none" stroke="#78C09D" stroke-width="1" stroke-linecap="round" opacity=".8"/>
+    <circle cx="0" cy="-40" r="2.3" fill="${C.pink}" stroke="${C.ink}" stroke-width=".9"/>
+  </g>`;
+}
+function rockSVG(x,y,s=1){
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+    ${ellipseShadow(2,1,17,5)}
+    <path d="M-15 0 L-13 -8 Q-8 -15 1 -14 Q10 -14 14 -7 L16 0 Z" fill="${C.canyonLight}" stroke="${C.ink}" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M-9 -7 Q-3 -11 4 -10" fill="none" stroke="#F5B993" stroke-width="1.4" opacity=".75" stroke-linecap="round"/>
+    <path d="M3 -4 L7 0" fill="none" stroke="${C.ink}" stroke-width="1" opacity=".35" stroke-linecap="round"/>
+  </g>`;
+}
+function bushSVG(x,y,s=1){
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+    ${ellipseShadow(2,1,14,4)}
+    <path d="M-12 0 Q-16 -8 -9 -11 Q-6 -17 0 -13 Q6 -18 10 -11 Q17 -8 13 0 Z" fill="#789F60" stroke="${C.ink}" stroke-width="2.1" stroke-linejoin="round"/>
+    <path d="M-5 -4 q3 -4 6 0 M4 -6 q3 -3 5 0" fill="none" stroke="${C.cactusDark}" stroke-width="1.1" stroke-linecap="round" opacity=".7"/>
+  </g>`;
+}
+function grassSVG(x,y,s=1){
+  return `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${C.cactusDark}" stroke-width="1.4" stroke-linecap="round">
+    <path d="M0 0 Q-2 -7 -6 -9 M0 0 Q0 -8 1 -12 M0 0 Q4 -6 8 -7"/>
+  </g>`;
+}
+function flowerSVG(x,y,s=1,col=C.pink){
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+    <path d="M0 0 Q-1 -8 1 -14" fill="none" stroke="${C.cactusDark}" stroke-width="1.5" stroke-linecap="round"/>
+    <g fill="${col}" stroke="${C.ink}" stroke-width=".8">
+      <circle cx="1" cy="-19" r="2.6"/><circle cx="-2" cy="-15.5" r="2.5"/><circle cx="4" cy="-15.5" r="2.5"/>
+      <circle cx="-1.4" cy="-21.9" r="2.1"/><circle cx="3.6" cy="-21.9" r="2.1"/>
+    </g>
+    <circle cx="1" cy="-18" r="2" fill="${C.yellow}" stroke="${C.ink}" stroke-width=".7"/>
+  </g>`;
+}
+function mushroomSVG(x,y,s=1){
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+    ${ellipseShadow(2,1,10,3)}
+    <path d="M-3 0 L-2.5 -8 H2.5 L3 0 Z" fill="${C.cream}" stroke="${C.ink}" stroke-width="1.5"/>
+    <path d="M-11 -8 Q-10 -17 0 -17 Q10 -17 11 -8 Q0 -5 -11 -8 Z" fill="#E9563A" stroke="${C.ink}" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="-4" cy="-11" r="1.6" fill="${C.cream}"/><circle cx="4" cy="-11" r="1.4" fill="${C.cream}"/>
+  </g>`;
+}
+function bonesSVG(x,y,s=1){
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+    ${ellipseShadow(2,1,12,3)}
+    <g fill="none" stroke="${C.ink}" stroke-width="4.6" stroke-linecap="round">
+      <path d="M-11 -7 L11 2 M-11 2 L11 -7"/>
+    </g>
+    <g fill="none" stroke="${C.cream}" stroke-width="2.2" stroke-linecap="round">
+      <path d="M-11 -7 L11 2 M-11 2 L11 -7"/>
+    </g>
+    <path d="M-5 -12 Q-1 -18 5 -15 Q9 -13 7 -8 Q3 -4 0 -7 L-3 -4 Z" fill="${C.cream}" stroke="${C.ink}" stroke-width="1.7" stroke-linejoin="round"/>
+    <circle cx="0" cy="-11" r="1.1" fill="${C.ink}"/><circle cx="4" cy="-11" r="1.1" fill="${C.ink}"/>
+  </g>`;
+}
+
+/* ---------- 赛道道具（圆角指示牌） ---------- */
+function arrowSignSVG(cx,cy,forward=true,n='2',scale=1){
+  const face = forward ? C.teal : '#B9502D';
+  const arrowPath = forward
+    ? 'M -14 0 L -4 0 M -9 -5.5 L -3.4 0 L -9 5.5'
+    : 'M 3 0 L -7 0 M -2.4 -5.5 L -8 0 L -2.4 5.5';
+  return `<g transform="translate(${cx} ${cy}) scale(${scale}) rotate(${forward?-4:4})">
+    <rect x="-9" y="8" width="3.6" height="11" rx="1.3" fill="${C.woodDark}" stroke="${C.ink}" stroke-width="1.8"/>
+    <rect x="5.4" y="8" width="3.6" height="11" rx="1.3" fill="${C.woodDark}" stroke="${C.ink}" stroke-width="1.8"/>
+    <rect x="-19" y="-11" width="42" height="28" rx="7" fill="#3A2415" opacity=".32"/>
+    <rect x="-21" y="-14" width="42" height="28" rx="7" fill="${face}" stroke="${C.ink}" stroke-width="2.4"/>
+    <rect x="-18" y="-11" width="36" height="22" rx="4.5" fill="none" stroke="${C.cream}" stroke-width="1.1" opacity=".9"/>
+    <path d="${arrowPath}" fill="none" stroke="${C.cream}" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="4" y="-7.5" width="14" height="15" rx="5.2" fill="${C.yellow}" stroke="${C.ink}" stroke-width="1.6"/>
+    <text x="11" y="3.4" text-anchor="middle" font-family="Cooper" font-size="9.6" fill="${C.ink}">+${n}</text>
+  </g>`;
+}
+function bananaSVG(cx,cy){
+  return `<g transform="translate(${cx} ${cy})">
+    ${ellipseShadow(2,8,12,4)}
+    <path d="M-9 3 Q-12 -5 -2 -7 Q5 -8 10 -1 Q4 1 -1 1 Q-4 3 -5 7 Z" fill="${C.yellow}" stroke="${C.ink}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M-5 5 Q-4 0 1 -2" fill="none" stroke="#C58A1A" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M7 -1 L11 -5" fill="none" stroke="${C.ink}" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M2 1 Q4 3 3 5" fill="none" stroke="${C.ink}" stroke-width="1.2" stroke-linecap="round" opacity=".5"/>
+  </g>`;
+}
+function cakeSVG(cx,cy){
+  return `<g transform="translate(${cx} ${cy})">
+    ${ellipseShadow(2,9,13,4)}
+    <ellipse cx="0" cy="8" rx="12" ry="4" fill="${C.paper}" stroke="${C.ink}" stroke-width="1.5"/>
+    <rect x="-9" y="-4" width="18" height="11" rx="3" fill="#D69B58" stroke="${C.ink}" stroke-width="1.7"/>
+    <path d="M-9 -1 Q-5 2 0 0 Q5 2 9 -1" fill="none" stroke="${C.cream}" stroke-width="2.4" stroke-linecap="round"/>
+    <ellipse cx="0" cy="-4" rx="9.5" ry="3.6" fill="${C.cream}" stroke="${C.ink}" stroke-width="1.5"/>
+    <circle cx="0" cy="-9" r="3" fill="${C.red}" stroke="${C.ink}" stroke-width="1.3"/>
+    ${starSVG(12,-11,3.8,C.yellow,C.ink,.8)}
+  </g>`;
+}
+function mudSVG(cx,cy){
+  return `<g transform="translate(${cx} ${cy})">
+    <ellipse cx="0" cy="2" rx="15" ry="8" fill="#5C4834" stroke="${C.ink}" stroke-width="1.8"/>
+    <path d="M-8 0 Q-4 -4 1 -1 Q5 2 9 0" fill="none" stroke="#8B765B" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="-4" cy="-1" r="1.6" fill="#7B654C" stroke="${C.ink}" stroke-width=".7"/>
+    <circle cx="5" cy="3" r="1.3" fill="#7B654C" stroke="${C.ink}" stroke-width=".7"/>
+  </g>`;
+}
+
+/* ---------- 地图背景 ---------- */
+function bgSVG(){
+  return `<g>
+    <rect width="375" height="812" fill="${C.sand}"/>
+    <rect width="375" height="160" fill="url(#m-sky)"/>
+    <circle cx="306" cy="108" r="31" fill="#FFF0C8" opacity=".92"/>
+    <circle cx="306" cy="108" r="42" fill="none" stroke="#FFE7B5" stroke-width="1.3" opacity=".55"/>
+    <!-- 云 -->
+    <g fill="#FFF4DE" opacity=".72">
+      <ellipse cx="62" cy="118" rx="24" ry="8"/><ellipse cx="82" cy="113" rx="15" ry="7"/><ellipse cx="45" cy="114" rx="12" ry="5"/>
+      <ellipse cx="232" cy="122" rx="16" ry="5" opacity=".7"/>
+    </g>
+    <!-- 远景台地 -->
+    <g stroke="${C.ink}" stroke-width="1" stroke-linejoin="round" opacity=".9">
+      <path d="M0 152 L0 133 L25 129 L35 116 L63 116 L71 130 L98 134 L103 152 Z" fill="#D47A4F"/>
+      <path d="M262 152 L269 137 L284 132 L292 118 L322 118 L330 131 L356 129 L366 139 L375 137 L375 152 Z" fill="#C96A43"/>
+    </g>
+    <path d="M0 152 L0 144 L40 139 L80 146 L120 140 L160 146 L192 143 L220 152 Z" fill="#B95834" opacity=".6"/>
+    <path d="M0 146 Q70 128 135 146 T258 140 Q322 126 375 144 V812 H0 Z" fill="url(#m-sand)"/>
+    <rect y="146" width="375" height="666" fill="url(#m-grain)"/>
+    <!-- 沙丘层次 -->
+    <path d="M0 492 C62 472 112 506 188 488 C252 472 302 494 375 476 V812 H0 Z" fill="#DDA05D" opacity=".5"/>
+    <path d="M0 560 C70 540 130 568 196 552 C260 536 320 560 375 544 V812 H0 Z" fill="#CF8E4E" opacity=".3"/>
+    <path d="M0 650 C80 640 142 660 206 650 C268 640 328 660 375 648 V812 H0 Z" fill="#BE7D42" opacity=".42"/>
+    <g fill="none" stroke="#9B6A3D" stroke-width="1" opacity=".22" stroke-linecap="round">
+      <path d="M20 552 Q70 538 120 550 M240 530 Q290 516 350 528"/>
+      <path d="M34 674 Q88 660 140 672 M236 676 Q292 664 344 674"/>
+      <path d="M186 246 Q214 238 242 246 M64 342 Q88 334 112 342"/>
+    </g>
+    <!-- 天空中的小飞鸟 -->
+    <g fill="none" stroke="${C.ink}" stroke-width="1.2" stroke-linecap="round" opacity=".55">
+      <path d="M150 108 q4 -4 8 0 q4 -4 8 0"/>
+      <path d="M175 98 q3 -3 6 0 q3 -3 6 0"/>
+    </g>
+  </g>`;
+}
+function roadSVG(){
+  const d = 'M25 162 H351 Q362 162 362 173 V247 Q362 258 351 258 H24 Q13 258 13 269 V343 Q13 354 24 354 H351 Q362 354 362 365 V439 Q362 450 351 450 H49';
+  return `<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="${d}" stroke="#3A2415" stroke-width="27" opacity=".25" transform="translate(0 3)"/>
+    <path d="${d}" stroke="${C.ink}" stroke-width="26"/>
+    <path d="${d}" stroke="#C5884C" stroke-width="20"/>
+    <path d="${d}" stroke="#E5B278" stroke-width="6" opacity=".5"/>
+    <path d="${d}" stroke="#F5D9AB" stroke-width="1.4" stroke-dasharray="5 9" opacity=".72"/>
+  </g>`;
+}
+function gatesSVG(showFinishPlaque=true){
+  let s='';
+  // 起点门
+  s += `<g transform="translate(0 126)" filter="url(#m-drop)">
+    <rect x="5" y="10" width="6" height="28" rx="2" fill="${C.wood}" stroke="${C.ink}" stroke-width="1.9"/>
+    <rect x="40" y="10" width="6" height="28" rx="2" fill="${C.wood}" stroke="${C.ink}" stroke-width="1.9"/>
+    <rect x="0" y="0" width="51" height="18" rx="5" fill="${C.paper}" stroke="${C.ink}" stroke-width="2.2"/>
+    <text x="25.5" y="13" text-anchor="middle" font-family="STHupo" font-size="11" fill="${C.ink}">起点</text>
+    <path d="M3 17 L8 23 L13 17 Z M42 17 L47 23 L52 17 Z" fill="${C.yellow}" stroke="${C.ink}" stroke-width="1.3"/>
+  </g>`;
+  // 终点门（背景层可隐藏木牌，由 Flutter 叠加「终点」）
+  s += `<g transform="translate(19 412)" filter="url(#m-drop)">
+    <rect x="9" y="17" width="6" height="36" rx="2" fill="${C.wood}" stroke="${C.ink}" stroke-width="1.9"/>
+    <rect x="48" y="17" width="6" height="36" rx="2" fill="${C.wood}" stroke="${C.ink}" stroke-width="1.9"/>
+    ${showFinishPlaque ? `<rect x="2" y="0" width="60" height="19" rx="5" fill="${C.paper}" stroke="${C.ink}" stroke-width="2.2"/>
+    <text x="32" y="13.5" text-anchor="middle" font-family="STHupo" font-size="11.5" fill="${C.ink}">终点</text>` : ''}
+    ${(()=>{let t='';for(let r=0;r<2;r++)for(let c=0;c<10;c++){if((r+c)%2===0)t+=`<rect x="${4+c*5.8}" y="${21+r*5}" width="5.8" height="5" fill="${C.ink}"/>`;}return `<g>${t}</g>`;})()}
+    <rect x="4" y="21" width="58" height="10" fill="none" stroke="${C.ink}" stroke-width="1.3"/>
+  </g>`;
+  return s;
+}
+function decorSVG(){
+  return `<g opacity=".98">
+    ${grassSVG(30,227,.9)}${cactusSVG(54,225,.55)}${bonesSVG(128,220,.65)}${rockSVG(196,222,.7)}${mushroomSVG(262,222,.8)}${bushSVG(326,222,.65)}
+    ${grassSVG(78,326,.8)}${cactusSVG(46,322,.5)}${flowerSVG(98,320,.85,C.pink)}${bonesSVG(165,318,.6)}${bushSVG(235,319,.7)}${cactusSVG(322,321,.5)}${flowerSVG(298,318,.8,C.yellow)}
+    ${grassSVG(16,423,.7)}${rockSVG(106,420,.65)}${flowerSVG(150,419,.8,C.orange)}${mushroomSVG(226,420,.8)}${bushSVG(300,420,.65)}${rockSVG(336,421,.55)}
+  </g>`;
+}
+function finishDiscSVG(){
+  return `<g transform="translate(49 450)">
+    <circle cx="1.4" cy="2.2" r="12.2" fill="#3A2415" opacity=".3"/>
+    <circle r="12.5" fill="${C.cream}" stroke="${C.ink}" stroke-width="2.3"/>
+    <g>
+      ${(()=>{let t='';for(let r=0;r<2;r++)for(let c=0;c<4;c++){if((r+c)%2===0)t+=`<rect x="${-7.4+c*3.7}" y="${-3.7+r*3.7}" width="3.7" height="3.7" fill="${C.ink}"/>`;}return t;})()}
+      <rect x="-7.4" y="-3.7" width="14.8" height="7.4" fill="none" stroke="${C.ink}" stroke-width="1"/>
+    </g>
+  </g>`;
+}
+function stationsSVG(){
+  let s='';
+  for(let i=0;i<30;i++){
+    const {x,y}=stationAt(i);
+    s+=`<g transform="translate(${x} ${y})">
+      <circle cx="1.4" cy="2.2" r="11.8" fill="#3A2415" opacity=".3"/>
+      <circle r="12" fill="${C.cream}" stroke="${C.ink}" stroke-width="2.2"/>
+      <circle r="8.6" fill="none" stroke="${C.yellowDeep}" stroke-width="1.2"/>
+      <text y="3.9" text-anchor="middle" font-family="Cooper" font-size="10.6" fill="${C.ink}">${i}</text>
+    </g>`;
+  }
+  // 终点格（30）
+  s+=finishDiscSVG();
+  return s;
+}
+function specialPropsSVG(){
+  let s='';
+  for(const key of Object.keys(SPECIALS)){
+    const i=Number(key), sp=SPECIALS[key], {x,y}=stationAt(i);
+    if(sp.type==='fwd') s+=arrowSignSVG(x,y-2,true,sp.n,1);
+    else if(sp.type==='back') s+=arrowSignSVG(x,y-2,false,sp.n,1);
+    else if(sp.type==='banana') s+=bananaSVG(x,y-9);
+    else if(sp.type==='cake') s+=cakeSVG(x,y-11);
+    else if(sp.type==='mud') s+=mudSVG(x,y+2);
+  }
+  return s;
+}
+
+/* ---------- 新地标：峡谷岩拱 + 营火营地 ---------- */
+function campSVG(){
+  let s='';
+  // 左右远台地
+  s += `<g filter="url(#m-drop)">
+    <path d="M-18 634 L-18 538 L4 530 L14 512 L60 512 L70 529 L98 537 L112 634 Z" fill="url(#m-canyon)" stroke="${C.ink}" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M4 531 L15 515 L58 515" fill="none" stroke="${C.canyonLight}" stroke-width="3.2" stroke-linecap="round" opacity=".9"/>
+    <path d="M8 556 H92 M-2 584 H101 M-8 612 H106" fill="none" stroke="${C.canyonDark}" stroke-width="1.2" opacity=".42" stroke-linecap="round"/>
+    <path d="M26 542 L30 566 L22 588 M74 544 L68 560" fill="none" stroke="${C.canyonDark}" stroke-width="1.2" opacity=".45" stroke-linecap="round"/>
+    <path d="M272 634 L280 540 L304 532 L314 486 L356 486 L365 507 L395 512 L395 634 Z" fill="url(#m-canyon)" stroke="${C.ink}" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M315 489 L354 489" fill="none" stroke="${C.canyonLight}" stroke-width="3.2" stroke-linecap="round" opacity=".9"/>
+    <path d="M290 556 H380 M282 584 H388 M276 612 H392" fill="none" stroke="${C.canyonDark}" stroke-width="1.2" opacity=".42" stroke-linecap="round"/>
+    <path d="M338 500 L334 536 M302 546 L304 568" fill="none" stroke="${C.canyonDark}" stroke-width="1.2" opacity=".45" stroke-linecap="round"/>
+  </g>`;
+  // 中央峡谷岩拱
+  s += `<g filter="url(#m-drop)">
+    <path d="M104 632 L109 574 Q112 534 132 514 Q151 497 188 494 Q225 497 244 514 Q264 534 267 574 L272 632 Z" fill="url(#m-arch)" stroke="${C.ink}" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M146 632 L150 584 Q153 553 169 543 Q179 537 188 537 Q197 537 207 543 Q223 553 226 584 L230 632 Z" fill="#4A251C" stroke="${C.ink}" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M132 520 Q151 503 188 500 Q225 503 244 520" fill="none" stroke="#F0A67A" stroke-width="3.2" stroke-linecap="round" opacity=".88"/>
+    <path d="M118 562 Q120 538 136 524" fill="none" stroke="#F0A67A" stroke-width="2.6" stroke-linecap="round" opacity=".65"/>
+    <path d="M123 560 L132 566 L128 578 M244 556 L236 565 M212 512 L220 522 M154 608 L160 600 M228 600 L221 592" fill="none" stroke="#6F2F1D" stroke-width="1.2" opacity=".55" stroke-linecap="round"/>
+    <path d="M115 575 Q140 566 160 570 M218 568 Q244 560 261 574" fill="none" stroke="${C.canyonDark}" stroke-width="1.1" opacity=".35" stroke-linecap="round"/>
+    <ellipse cx="121" cy="636" rx="19" ry="10" fill="${C.canyonLight}" stroke="${C.ink}" stroke-width="2.2"/>
+    <ellipse cx="256" cy="638" rx="18" ry="9" fill="${C.canyonLight}" stroke="${C.ink}" stroke-width="2.2"/>
+    <path d="M111 632 Q120 628 129 632" fill="none" stroke="#F5B993" stroke-width="1.4" opacity=".7" stroke-linecap="round"/>
+    <!-- 岩拱顶旗 -->
+    <rect x="186.5" y="470" width="3.2" height="26" rx="1.4" fill="#7A4D2A" stroke="${C.ink}" stroke-width="1.5"/>
+    <path d="M190 471 H218 L211 477.5 L218 484 H190 Z" fill="${C.orange}" stroke="${C.ink}" stroke-width="2" stroke-linejoin="round"/>
+    ${starSVG(201,477.5,4.4,C.yellow,C.ink,.8)}
+  </g>`;
+  // 木牌「狂野荒野」
+  s += `<g transform="translate(78 512) rotate(-3)" filter="url(#m-drop)">
+    <rect x="-2.5" y="22" width="7" height="64" rx="2.2" fill="#7A4D2A" stroke="${C.ink}" stroke-width="2"/>
+    <rect x="-57" y="-20" width="118" height="44" rx="7" fill="#F0D3A0" stroke="${C.ink}" stroke-width="2.6"/>
+    <rect x="-52" y="-15" width="108" height="34" rx="4.5" fill="none" stroke="#C88B4C" stroke-width="1.2" opacity=".85"/>
+    <circle cx="-50" cy="-13" r="1.7" fill="${C.ink}"/><circle cx="50" cy="-13" r="1.7" fill="${C.ink}"/>
+    <text x="0" y="1" text-anchor="middle" font-family="STHupo" font-size="15.5" fill="${C.ink}" letter-spacing="1">狂野荒野</text>
+    <text x="0" y="13.5" text-anchor="middle" font-family="Cooper" font-size="7.6" fill="${C.ink}" letter-spacing="1.8">WILD WILDS</text>
+    <path d="M-18 -20 v-9 l9 4.5 l-9 4.5 Z" fill="${C.yellow}" stroke="${C.ink}" stroke-width="1.3"/>
+  </g>`;
+  // 帐篷
+  const tent = (() => {
+    const bands = [[-27,-14],[14,27]].map(([a,b])=>{
+      const ya = -78 + (78/34)*Math.abs(a);
+      const yb = -78 + (78/34)*Math.abs(b);
+      return `<path d="M${a} 0 L${b} 0 L${b} ${f1(yb)} L${a} ${f1(ya)} Z" fill="#D97747"/>`;
+    }).join('');
+    return `<g transform="translate(106 640)" filter="url(#m-drop)">
+      ${ellipseShadow(2,2,42,7,.25)}
+      <path d="M-36 0 L0 -78 L36 0 Z" fill="#FBF1DC" stroke="${C.ink}" stroke-width="2.8" stroke-linejoin="round"/>
+      ${bands}
+      <path d="M-36 0 L0 -78 L36 0" fill="none" stroke="${C.ink}" stroke-width="2.8" stroke-linejoin="round"/>
+      <path d="M-10 0 L0 -34 L10 0 Z" fill="#4A2A1D" stroke="${C.ink}" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M-10 0 L-2 -30 M10 0 L2 -30" fill="none" stroke="#FBF1DC" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M-36 0 L-47 3 M36 0 L47 3" fill="none" stroke="${C.ink}" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M0 -78 V-97" fill="none" stroke="${C.ink}" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M0 -97 L19 -91 L0 -85 Z" fill="${C.teal}" stroke="${C.ink}" stroke-width="2" stroke-linejoin="round"/>
+    </g>`;
+  })();
+  s += tent;
+  // 补给马车
+  const wagon = (() => {
+    const wheel = (wx) => `<g transform="translate(${wx} 2)">
+      <circle r="12" fill="${C.paper}" stroke="${C.ink}" stroke-width="3"/>
+      <circle r="6.8" fill="none" stroke="${C.ink}" stroke-width="1.3"/>
+      <path d="M0 -11 V11 M-11 0 H11 M-7.8 -7.8 L7.8 7.8 M-7.8 7.8 L7.8 -7.8" fill="none" stroke="${C.ink}" stroke-width="1.2" opacity=".75"/>
+      <circle r="2.6" fill="${C.wood}" stroke="${C.ink}" stroke-width="1.2"/>
+    </g>`;
+    return `<g transform="translate(300 646)" filter="url(#m-drop)">
+      ${ellipseShadow(2,6,45,8,.25)}
+      <path d="M-37 -16 L-58 -8" fill="none" stroke="${C.ink}" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M-37 -16 L-58 -8" fill="none" stroke="${C.wood}" stroke-width="1.6" stroke-linecap="round"/>
+      <rect x="-37" y="-30" width="74" height="30" rx="7" fill="#A56A3D" stroke="${C.ink}" stroke-width="2.6"/>
+      <path d="M-30 -22 H30 M-30 -13 H30" fill="none" stroke="#6E4526" stroke-width="1.2" opacity=".55"/>
+      <path d="M-38 -30 Q-36 -68 0 -72 Q36 -68 38 -30 Z" fill="#FBF1DC" stroke="${C.ink}" stroke-width="2.8" stroke-linejoin="round"/>
+      <path d="M-32 -36 Q-18 -64 0 -68 Q18 -64 32 -36" fill="none" stroke="#D97747" stroke-width="5" opacity=".82"/>
+      <path d="M-22 -30 Q-20 -54 -12 -64 M22 -30 Q20 -54 12 -64" fill="none" stroke="#C58B5C" stroke-width="1.2" opacity=".7"/>
+      <rect x="-38" y="-36" width="76" height="8" rx="3" fill="#7A4D2A" stroke="${C.ink}" stroke-width="2"/>
+      ${wheel(-21)}${wheel(21)}
+      <path d="M0 -72 V-87" fill="none" stroke="${C.ink}" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M0 -87 H16 L10 -81 L16 -75 H0 Z" fill="${C.yellow}" stroke="${C.ink}" stroke-width="1.7" stroke-linejoin="round"/>
+    </g>`;
+  })();
+  s += wagon;
+  // 仙人掌
+  s += cactusSVG(24,650,.85,1);
+  s += cactusSVG(353,648,.92,-1);
+  s += cactusSVG(255,674,.45,1);
+  s += cactusSVG(150,678,.42,-1);
+  // 营火与炊烟
+  s += `<g transform="translate(188 654)">
+    <ellipse cx="0" cy="10" rx="56" ry="23" fill="url(#m-glow)"/>
+    <g fill="none" stroke="#F7E8CC" stroke-linecap="round">
+      <path d="M-4 -30 C-20 -48 18 -56 2 -76 C-10 -92 22 -98 8 -116" stroke-width="7" opacity=".24"/>
+      <path d="M10 -26 C24 -44 0 -58 16 -74" stroke-width="5" opacity=".17"/>
+    </g>
+    <!-- 石圈 -->
+    ${[[-27,10],[-16,15],[0,17],[16,15],[27,10],[-9,4],[9,4]].map(([x,y],k)=>`<ellipse cx="${x}" cy="${y}" rx="${k===2?8:6.5}" ry="${k===2?4.4:4}" fill="${k%2?'#B7A088':'#8E7860'}" stroke="${C.ink}" stroke-width="1.7"/>`).join('')}
+    <!-- 木柴 -->
+    <path d="M-24 8 L20 2 M-21 1 L21 8" fill="none" stroke="${C.ink}" stroke-width="5.2" stroke-linecap="round"/>
+    <path d="M-24 8 L20 2 M-21 1 L21 8" fill="none" stroke="#8A5A32" stroke-width="2.7" stroke-linecap="round"/>
+    <!-- 火焰 -->
+    <path d="M0 -7 C-18 -17 -8 -34 -2 -44 C0 -34 6 -30 8 -36 C14 -22 18 -18 14 -10 C10 -2 4 0 0 -7 Z" fill="${C.orange}" stroke="${C.ink}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M0 -10 C-9 -17 -2 -27 2 -34 C4 -24 11 -24 8 -14 C6 -10 3 -8 0 -10 Z" fill="${C.yellow}"/>
+    <path d="M1 -13 C-2 -18 2 -23 4 -27 C6 -21 6 -17 3 -13 Z" fill="${C.cream}"/>
+    ${starSVG(19,-40,4.2,C.yellow,C.ink,.8)}
+    ${starSVG(-17,-35,3.2,C.cream,C.ink,.7)}
+  </g>`;
+  // 前景
+  s += grassSVG(116,690,.9) + rockSVG(72,686,.78) + flowerSVG(142,685,.8,C.orange) + flowerSVG(239,685,.8,C.pink) + grassSVG(270,690,.9) + rockSVG(312,686,.7) + grassSVG(340,690,.8) + cactusSVG(348,690,.4,-1);
+  return s;
+}
+
+/* ---------- 指示牌：玩家归属圆角吊牌 ---------- */
+function ownerTagSVG(x,y,color){
+  return `<g transform="translate(${x} ${y})">
+    <path d="M-7 -15 H9 Q13 -15 13 -11 V-5 Q13 -1 9 -1 H4.6 Q3.2 -1 2.6 .6 L1.7 2.7 Q.9 4.1 0 4.1 Q-.9 4.1 -1.7 2.7 L-2.6 .6 Q-3.2 -1 -4.6 -1 H-9 Q-13 -1 -13 -5 V-11 Q-13 -15 -9 -15 Z" fill="#3A2415" opacity=".34"/>
+    <path d="M-8 -17 H8 Q12 -17 12 -13 V-7 Q12 -3 8 -3 H3.6 Q2.2 -3 1.6 -1.4 L.8 .6 Q0 2 -.8 .6 L-1.6 -1.4 Q-2.2 -3 -3.6 -3 H-8 Q-12 -3 -12 -7 V-13 Q-12 -17 -8 -17 Z" fill="${color}" stroke="${C.ink}" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="-9" y="-14.2" width="18" height="5" rx="2.3" fill="none" stroke="${C.cream}" stroke-width="1.05" opacity=".92"/>
+  </g>`;
+}
+function tokensSVG(){
+  const base = '../../../../project/app/assets/art/athletes/';
+  const list = [
+    {seat:0, station:5, img:'token_cheerleader.png'},
+    {seat:1, station:12, img:'token_egg.png'},
+    {seat:2, station:25, img:'token_leaptoad.png'},
+    {seat:4, station:28, img:'token_rocket_scientist.png'}
+  ];
+  return list.map(t=>{
+    const {x,y}=stationAt(t.station);
+    return `<g>
+      <image href="${base}${t.img}" x="${f1(x-21)}" y="${f1(y-38)}" width="42" height="42" preserveAspectRatio="xMidYMid meet"/>
+      ${ownerTagSVG(x, y-40, seatColor(t.seat))}
+    </g>`;
+  }).join('');
+}
+
+/* ---------- 顶栏与底部 HUD ---------- */
+function hudSVG(){
+  let s='';
+  // 顶部栏
+  s += `<g filter="url(#m-drop)">
+    <rect x="10" y="12" width="38" height="42" rx="10" fill="${C.cream}" stroke="${C.ink}" stroke-width="2.2"/>
+    <path d="M33 33 H21 M26 27.5 L20.5 33 L26 38.5" fill="none" stroke="${C.ink}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="56" y="15" width="214" height="36" rx="10" fill="${C.cream}" stroke="${C.ink}" stroke-width="2.2"/>
+    <text x="69" y="38.5" font-family="STHupo" font-size="15" fill="${C.ink}" letter-spacing=".4">第 2 场 · 狂野荒野</text>
+    <rect x="280" y="15" width="38" height="36" rx="9" fill="${C.cream}" stroke="${C.ink}" stroke-width="2.2"/>
+    <g fill="none" stroke="${C.ink}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M294 26 q5 -2 8 0 v11 q-4 -2 -8 0 Z M302 26 q4 -2 8 0 v11 q-4 -2 -8 0 Z"/>
+    </g>
+    <rect x="325" y="15" width="38" height="36" rx="9" fill="${C.cream}" stroke="${C.ink}" stroke-width="2.2"/>
+    <g fill="none" stroke="${C.ink}" stroke-width="1.8" stroke-linecap="round">
+      <path d="M333 26 H355 M333 34 H355 M333 42 H355"/>
+      <circle cx="341" cy="26" r="2.1" fill="${C.cream}"/><circle cx="349" cy="34" r="2.1" fill="${C.cream}"/><circle cx="338" cy="42" r="2.1" fill="${C.cream}"/>
+    </g>
+  </g>`;
+  // 事件条
+  s += `<g>
+    <rect x="8" y="61" width="359" height="26" rx="7" fill="#2A2018" stroke="#0E0A07" stroke-width="1.6"/>
+    <g transform="translate(17 67)">
+      <rect width="14" height="14" rx="3" fill="${C.paper}" stroke="${C.ink}" stroke-width="1.2"/>
+      <circle cx="4.2" cy="4.2" r="1.2" fill="${C.ink}"/><circle cx="7" cy="7" r="1.2" fill="${C.ink}"/><circle cx="9.8" cy="9.8" r="1.2" fill="${C.ink}"/>
+    </g>
+    <text x="38" y="78.5" font-family="NotoSC" font-weight="800" font-size="11.4" fill="#F8EACD">玩家1 掷出 3 点 · 前进到 7 格</text>
+  </g>`;
+  // 底部 HUD：6 人计分板 + 操作
+  s += `<g>
+    <rect x="0" y="696" width="375" height="116" fill="#231A13"/>
+    <rect x="0" y="696" width="375" height="2" fill="#0E0A07" opacity=".6"/>
+    <rect x="8" y="704" width="359" height="56" rx="10" fill="${C.cream}" stroke="${C.ink}" stroke-width="2.3" filter="url(#m-drop)"/>
+    ${(()=>{
+      let t='';
+      for(let i=0;i<6;i++){
+        const col=i%3, row=Math.floor(i/3);
+        const bx=16+col*118, by=721+row*23;
+        t+=`<circle cx="${bx+4}" cy="${by-3}" r="3.6" fill="${seatColor(i)}" stroke="${C.ink}" stroke-width="1.2"/>`;
+        t+=`<text x="${bx+10}" y="${by}" font-family="NotoSC" font-weight="800" font-size="8.2" fill="${C.ink}">玩家${i+1}</text>`;
+        if(i===0) t+=`<rect x="${bx+36}" y="${by-9.3}" width="12" height="8.2" rx="2.3" fill="${C.yellow}" stroke="${C.ink}" stroke-width="1"/><text x="${bx+42}" y="${by-2.9}" text-anchor="middle" font-family="NotoSC" font-weight="900" font-size="5.8" fill="${C.ink}">我</text>`;
+        const kinds=[['金','#F2BE08'],['银','#C9BFA9'],['铜','#CC3E0A']];
+        kinds.forEach(([nm,colr],j)=>{
+          const cx=bx+58+j*19;
+          t+=`<circle cx="${cx}" cy="${by-3}" r="3.4" fill="${colr}" stroke="${C.ink}" stroke-width="1"/>`;
+          t+=`<text x="${cx+4.7}" y="${by-0.6}" font-family="Cooper" font-size="7" fill="${C.ink}">${(i*2+j)%3}</text>`;
+        });
+      }
+      return t;
+    })()}
+    <rect x="8" y="766" width="220" height="38" rx="9" fill="${C.cream}" stroke="${C.ink}" stroke-width="2.2" filter="url(#m-drop)"/>
+    <text x="20" y="790" font-family="NotoSC" font-weight="800" font-size="11.2" fill="${C.ink}">轮到 玩家1 · 你的回合</text>
+    <rect x="236" y="766" width="131" height="38" rx="9" fill="${C.yellow}" stroke="${C.ink}" stroke-width="2.2" filter="url(#m-drop)"/>
+    <text x="301.5" y="790.5" text-anchor="middle" font-family="STHupo" font-size="13.5" fill="${C.ink}">点我掷骰</text>
+  </g>`;
+  return s;
+}
+
+function mapDefs(){
+  return `<defs>
+    <linearGradient id="m-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE8C2"/><stop offset="1" stop-color="#F4AE66"/></linearGradient>
+    <linearGradient id="m-sand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EFC181"/><stop offset=".55" stop-color="#E2AC6B"/><stop offset="1" stop-color="#CF8D4C"/></linearGradient>
+    <linearGradient id="m-canyon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DD7B4A"/><stop offset="1" stop-color="#A94A2C"/></linearGradient>
+    <linearGradient id="m-arch" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DE8453"/><stop offset="1" stop-color="#A3472B"/></linearGradient>
+    <radialGradient id="m-glow"><stop offset="0" stop-color="#FFE38B" stop-opacity=".85"/><stop offset=".55" stop-color="#FF9A3D" stop-opacity=".35"/><stop offset="1" stop-color="#FF6B2C" stop-opacity="0"/></radialGradient>
+    <pattern id="m-grain" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".5" fill="#5B3A1E" opacity=".2"/><circle cx="4.5" cy="3" r=".4" fill="#FFF4DE" opacity=".28"/><circle cx="2.5" cy="5.5" r=".35" fill="#5B3A1E" opacity=".15"/>
+    </pattern>
+    <filter id="m-drop" x="-25%" y="-25%" width="160%" height="160%">
+      <feDropShadow dx="1.6" dy="2.4" stdDeviation="0" flood-color="#3A2415" flood-opacity=".34"/>
+    </filter>
+  </defs>`;
+}
+function buildMapScene(){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 375 812" preserveAspectRatio="xMidYMid slice">
+    ${mapDefs()}
+    ${bgSVG()}
+    ${roadSVG()}
+    ${gatesSVG()}
+    ${decorSVG()}
+    ${stationsSVG()}
+    ${specialPropsSVG()}
+    ${campSVG()}
+    ${tokensSVG()}
+    ${hudSVG()}
+  </svg>`;
+}
+// 供 App 资源使用：只含背景、赛道、装饰与营地，不含站点编号、特殊道具、棋子与 HUD。
+// 终点木牌由 Flutter 叠加，因此背景层只保留终点柱/格子与终点圆盘。
+function buildBackgroundScene(){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 375 812" preserveAspectRatio="xMidYMid slice">
+    ${mapDefs()}
+    ${bgSVG()}
+    ${roadSVG()}
+    ${gatesSVG(false)}
+    ${decorSVG()}
+    ${campSVG()}
+    ${finishDiscSVG()}
+  </svg>`;
+}
+
+/* ============================================================
+   箭头样式对比图（620×400 逻辑尺寸）
+   ============================================================ */
+function sheetDefs(){
+  return `<defs>
+    <pattern id="s-grain" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1.5" r=".55" fill="#6B4527" opacity=".16"/><circle cx="5" cy="4" r=".45" fill="#FFF9EB" opacity=".4"/><circle cx="2.5" cy="6.5" r=".4" fill="#6B4527" opacity=".12"/>
+    </pattern>
+    <filter id="s-drop" x="-25%" y="-25%" width="160%" height="160%">
+      <feDropShadow dx="1.8" dy="2.6" stdDeviation="0" flood-color="#3A2415" flood-opacity=".32"/>
+    </filter>
+    <linearGradient id="s-panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF7E8"/><stop offset="1" stop-color="#F6E6C9"/></linearGradient>
+  </defs>`;
+}
+function oldArrowSVG(x,y,s=1){
+  // 复刻当前 app 的尖头归属箭头轮廓（粗短向下箭头 + 奶油描边 + 硬投影）
+  const d = 'M-3.4 0 H3.4 V10.2 H11.2 L0 24 L-11.2 10.2 H-3.4 Z';
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+    <path d="${d}" fill="#3A2415" opacity=".35" transform="translate(2.2 2.9)"/>
+    <path d="${d}" fill="${C.blue}" stroke="${C.cream}" stroke-width="4.1" stroke-linejoin="round"/>
+    <path d="${d}" fill="${C.blue}"/>
+  </g>`;
+}
+function buildArrowSheet(){
+  const base = '../../../../project/app/assets/art/athletes/';
+  const samples = [
+    {img:'token_cheerleader.png', name:'座位 0 · 蓝'},
+    {img:'token_egg.png', name:'座位 1 · 红'},
+    {img:'token_leaptoad.png', name:'座位 2 · 绿'},
+    {img:'token_rocket_scientist.png', name:'座位 3 · 紫'},
+    {img:'token_magician.png', name:'座位 4 · 橙'},
+    {img:'token_skipper.png', name:'座位 5 · 玫红'}
+  ];
+  let sampleSVG='';
+  samples.forEach((it,i)=>{
+    const col=i%3, row=Math.floor(i/3);
+    const cx=74+col*86, baseY=196+row*92;
+    sampleSVG += `<g>
+      <image href="${base}${it.img}" x="${cx-21}" y="${baseY-38}" width="42" height="42" preserveAspectRatio="xMidYMid meet"/>
+      ${ownerTagSVG(cx, baseY-40, seatColor(i))}
+      <text x="${cx}" y="${baseY+18}" text-anchor="middle" font-family="NotoSC" font-weight="700" font-size="8.4" fill="${C.ink}" opacity=".68">${it.name}</text>
+    </g>`;
+  });
+  // 右侧路牌样本：放在一小段土路上
+  const signY = 188, discY = 238;
+  const roadD = 'M318 240 H578';
+  const signs = `
+    <g>
+      <path d="${roadD}" fill="none" stroke="${C.ink}" stroke-width="24" stroke-linecap="round"/>
+      <path d="${roadD}" fill="none" stroke="#C5884C" stroke-width="18" stroke-linecap="round"/>
+      <path d="${roadD}" fill="none" stroke="#F5D9AB" stroke-width="1.3" stroke-dasharray="4 8" opacity=".7" stroke-linecap="round"/>
+      <g transform="translate(372 240)">
+        <circle cx="1.3" cy="2" r="12" fill="#3A2415" opacity=".28"/>
+        <circle r="12" fill="${C.cream}" stroke="${C.ink}" stroke-width="2.1"/>
+        <circle r="8.4" fill="none" stroke="${C.yellowDeep}" stroke-width="1.1"/>
+        <text y="3.7" text-anchor="middle" font-family="Cooper" font-size="10" fill="${C.ink}">3</text>
+      </g>
+      <g transform="translate(512 240)">
+        <circle cx="1.3" cy="2" r="12" fill="#3A2415" opacity=".28"/>
+        <circle r="12" fill="${C.cream}" stroke="${C.ink}" stroke-width="2.1"/>
+        <circle r="8.4" fill="none" stroke="${C.yellowDeep}" stroke-width="1.1"/>
+        <text y="3.7" text-anchor="middle" font-family="Cooper" font-size="10" fill="${C.ink}">26</text>
+      </g>
+      <rect x="370" y="${signY+15}" width="4" height="24" rx="1.5" fill="${C.woodDark}" stroke="${C.ink}" stroke-width="1.6"/>
+      <rect x="510" y="${signY+15}" width="4" height="24" rx="1.5" fill="${C.woodDark}" stroke="${C.ink}" stroke-width="1.6"/>
+      ${arrowSignSVG(372, signY, true, '2', 1.35)}
+      ${arrowSignSVG(512, signY, false, '3', 1.35)}
+    </g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 400">
+    ${sheetDefs()}
+    <rect width="620" height="400" fill="#F3E2C4"/>
+    <rect width="620" height="400" fill="url(#s-grain)"/>
+    <!-- 标题 -->
+    <rect x="24" y="18" width="72" height="15" rx="3" fill="${C.ink}"/>
+    <text x="60" y="29" text-anchor="middle" font-family="NotoSC" font-weight="800" font-size="8.4" fill="${C.cream}" letter-spacing="1">设计语言</text>
+    <text x="24" y="62" font-family="STHupo" font-size="27" fill="${C.ink}" letter-spacing="1">圆角指示牌</text>
+    <text x="266" y="61" font-family="NotoSC" font-weight="600" font-size="10.5" fill="${C.ink}" opacity=".66">让箭头成为荒野里的道具，而不是贴上去的 UI 图标</text>
+    <!-- 左：玩家归属 -->
+    <rect x="24" y="84" width="258" height="256" rx="12" fill="url(#s-panel)" stroke="${C.ink}" stroke-width="2.2" filter="url(#s-drop)"/>
+    <text x="40" y="110" font-family="STHupo" font-size="15.5" fill="${C.ink}" letter-spacing=".5">玩家归属</text>
+    <text x="126" y="109" font-family="NotoSC" font-weight="600" font-size="8.6" fill="${C.ink}" opacity=".55">棋子头顶 · 六色圆角小吊牌</text>
+    ${sampleSVG}
+    <!-- 右：赛道特殊箭头 -->
+    <rect x="298" y="84" width="298" height="256" rx="12" fill="url(#s-panel)" stroke="${C.ink}" stroke-width="2.2" filter="url(#s-drop)"/>
+    <text x="314" y="110" font-family="STHupo" font-size="15.5" fill="${C.ink}" letter-spacing=".5">赛道特殊箭头</text>
+    <text x="428" y="109" font-family="NotoSC" font-weight="600" font-size="8.6" fill="${C.ink}" opacity=".55">圆角路牌 · 前进 / 后退</text>
+    <rect x="310" y="122" width="274" height="146" rx="8" fill="#EAD3AC" stroke="${C.ink}" stroke-width="1" opacity=".75"/>
+    ${signs}
+    <text x="372" y="282" text-anchor="middle" font-family="NotoSC" font-weight="800" font-size="9.6" fill="${C.ink}">前进牌 · 青绿面</text>
+    <text x="372" y="295" text-anchor="middle" font-family="NotoSC" font-weight="600" font-size="7.6" fill="${C.ink}" opacity=".6">粗圆角箭头 + 黄色数字胶囊</text>
+    <text x="512" y="282" text-anchor="middle" font-family="NotoSC" font-weight="800" font-size="9.6" fill="${C.ink}">后退牌 · 赤陶面</text>
+    <text x="512" y="295" text-anchor="middle" font-family="NotoSC" font-weight="600" font-size="7.6" fill="${C.ink}" opacity=".6">同形不同色，方向一眼可辨</text>
+    <text x="452" y="323" text-anchor="middle" font-family="NotoSC" font-weight="600" font-size="8.1" fill="${C.ink}" opacity=".52">路牌随格位立在赛道旁，和木牌、帐篷、马车同一套描边语言</text>
+    <!-- 底部：旧 vs 新 -->
+    <rect x="24" y="350" width="572" height="38" rx="10" fill="${C.ink}"/>
+    <text x="38" y="373" font-family="NotoSC" font-weight="800" font-size="8.8" fill="#E9D5B2" opacity=".7">旧</text>
+    <g transform="translate(64 358) scale(.8)">${oldArrowSVG(0,0,1)}</g>
+    <text x="90" y="374" font-family="NotoSC" font-weight="800" font-size="9" fill="#E9D5B2" opacity=".7">尖三角</text>
+    <text x="137" y="374" font-family="Cooper" font-size="11" fill="${C.yellow}">→</text>
+    <text x="159" y="373" font-family="NotoSC" font-weight="800" font-size="8.8" fill="#E9D5B2" opacity=".7">新</text>
+    <g transform="translate(183 362)">${ownerTagSVG(0, 14, C.blue)}</g>
+    <text x="205" y="374" font-family="NotoSC" font-weight="800" font-size="9" fill="${C.yellow}">圆角小吊牌</text>
+    <text x="284" y="374" font-family="NotoSC" font-weight="600" font-size="8.5" fill="#E9D5B2" opacity=".78">共同规则：粗墨线 · 奶油内描边 · 硬投影 · 钝圆角 · 不加多余文字</text>
+    <circle cx="585" cy="369" r="3" fill="${C.yellow}"/>
+  </svg>`;
+}
+
+/* ---------- 挂载 ---------- */
+(function init(){
+  const params = new URLSearchParams(location.search);
+  const view = params.get('view') || 'map';
+  const mapEl = document.getElementById('map-scene');
+  const sheetEl = document.getElementById('sheet-scene');
+  if(view === 'arrows'){
+    document.body.classList.add('arrows');
+    sheetEl.innerHTML = buildArrowSheet();
+  } else if(view === 'bg'){
+    mapEl.innerHTML = buildBackgroundScene();
+  } else {
+    mapEl.innerHTML = buildMapScene();
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1032 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P1 · 历史战绩与中断对局恢复 · 交互设计 v1</title>
+<style>
+  @font-face{font-family:"NotoSC";src:url("fonts/NotoSansSC-VF.ttf") format("truetype");font-weight:100 900;font-display:block}
+  @font-face{font-family:"STHupo";src:url("fonts/STHUPO.TTF") format("truetype");font-weight:400 900;font-display:block}
+  @font-face{font-family:"CooperBlack";src:url("fonts/COOPBL.TTF") format("truetype");font-weight:400 900;font-display:block}
+  :root{
+    --orange:#FF5A1A;--paper:#F7F2E6;--cream:#FBF7EC;--ink:#141414;--soft-ink:#5A4B3B;
+    --yellow:#FFD21E;--yellowD:#F2BE08;--blue:#1F44D9;--blueD:#1736B8;--red:#FF2D2D;--accent:#CC3E0A;
+    --green:#2E8B57;--purple:#7A3EB1;
+    --display:"NotoSC","Microsoft YaHei",sans-serif;
+    --title:"STHupo","NotoSC",sans-serif;
+    --data:"CooperBlack","Arial Black",sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  html,body{margin:0}
+  body{background:#E9E2D3;font-family:var(--display);color:var(--ink)}
+  button{font-family:inherit;color:inherit}
+
+  /* ══════════ 故事板版式 ══════════ */
+  .board{width:1580px;margin:0 auto;padding:28px 24px 34px;display:grid;grid-template-columns:375px 375px 375px 310px;column-gap:32px;row-gap:24px;align-items:start}
+  .head{grid-column:1/-1;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;border-bottom:3px solid var(--ink);padding-bottom:15px}
+  .eyebrow{font-family:var(--data);font-size:11px;letter-spacing:.14em;color:var(--soft-ink)}
+  .head h1{margin:5px 0 0;font-family:var(--title);font-weight:400;font-size:35px;line-height:1.05}
+  .head-meta{flex:none;text-align:right;font-size:12px;line-height:1.55;font-weight:700;color:var(--soft-ink)}
+  .head-meta b{display:block;font-weight:900;color:var(--ink);font-size:13px}
+  .col{display:flex;flex-direction:column;gap:9px;min-width:0}
+  .cap{display:flex;align-items:flex-start;gap:8px;font-family:var(--title);font-size:15px;line-height:1.3;min-height:46px}
+  .cap .num{flex:none;background:var(--ink);color:var(--cream);font-family:var(--data);font-size:10px;line-height:1;padding:4px 6px;border-radius:5px;margin-top:2px}
+  .cap small{display:block;font-family:var(--display);font-size:10.5px;line-height:1.35;font-weight:600;color:var(--soft-ink);margin-top:2px;white-space:normal}
+  .spec{grid-column:4;grid-row:2 / span 2}
+
+  /* ══════════ 手机基础 ══════════ */
+  .phone{position:relative;width:375px;height:812px;overflow:hidden;display:flex;flex-direction:column;padding:12px 20px 0;background:var(--orange);color:var(--ink);font-family:var(--display);isolation:isolate}
+  .phone::before{content:"";position:absolute;inset:0;z-index:0;background:repeating-linear-gradient(90deg,transparent 0 28px,rgba(20,20,20,.055) 28px 32px)}
+  .phone::after{content:"";position:absolute;inset:0;z-index:50;pointer-events:none;opacity:.13;mix-blend-mode:multiply;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");background-size:160px 160px}
+  .phone>*{position:relative;z-index:1}
+  .phone.dark{background:#141414;color:var(--cream)}
+  .phone.dark::before{background:repeating-linear-gradient(90deg,transparent 0 28px,rgba(255,210,30,.075) 28px 32px)}
+
+  .topbar{flex:0 0 36px;height:36px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .lan-tag{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;background:var(--ink);color:var(--cream);border:2px solid var(--ink);border-radius:7px;font-size:11.5px;font-weight:800;letter-spacing:.3px;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(251,247,236,.28),0 0 0 1.4px rgba(251,247,236,.85),2px 2px 0 rgba(20,20,20,.9)}
+  .lan-dot{width:6px;height:6px;border-radius:50%;background:var(--red);flex:none}
+  .lan-tag.yellow-dot .lan-dot{background:var(--yellow)}
+  .lan-tag svg{width:14px;height:14px;flex:none}
+  .mute{appearance:none;padding:0;width:32px;height:32px;display:grid;place-items:center;background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:8px;box-shadow:0 0 0 1.4px var(--cream),2px 2.5px 0 1.4px var(--ink),inset 0 2px 0 #fff;cursor:pointer;flex:none}
+  .mute svg{width:16px;height:16px}
+  .top-stamp{font-family:var(--data);font-size:9px;letter-spacing:.06em;color:var(--cream);opacity:.8}
+
+  /* ══════════ 通用按钮 / 标签 ══════════ */
+  .wide-btn{width:100%;height:46px;display:flex;align-items:center;justify-content:center;gap:7px;border:2.5px solid var(--ink);border-radius:10px;font-family:var(--title);font-size:15px;letter-spacing:.4px;cursor:pointer;white-space:nowrap;color:var(--ink);background:var(--cream);box-shadow:0 0 0 1.4px var(--cream),2.5px 3px 0 1.4px var(--ink);appearance:none}
+  .wide-btn svg{width:16px;height:16px;flex:none}
+  .wide-btn.primary{background:linear-gradient(180deg,#FFE15A,#FFD21E 55%,#F2BE08);box-shadow:0 0 0 1.4px var(--cream),2.5px 3px 0 1.4px var(--ink)}
+  .wide-btn.dark{background:linear-gradient(180deg,#3A3026 0%,#1F1812 46%,#0F0C09 100%);color:var(--cream);box-shadow:0 0 0 1.4px var(--cream),2.5px 3px 0 1.4px var(--ink)}
+  .wide-btn:active{transform:translateY(1px)}
+  .kicker{font-family:var(--data);font-size:9px;letter-spacing:.12em;color:var(--soft-ink)}
+
+  /* ══════════ 01 首页 ══════════ */
+  .home{padding-top:10px}
+  .home .hero{position:relative;flex:0 0 158px;height:158px;margin-top:10px;padding:12px 16px 10px 18px;background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;box-shadow:5px 5px 0 var(--ink)}
+  .home .hero-cap{font-size:11px;line-height:1.25;font-weight:700;letter-spacing:.08em;color:#4A4036;padding-right:88px;white-space:nowrap}
+  .home .hero h1{margin:4px 0 0;padding-left:1px;font-family:var(--title);font-size:43px;line-height:1.02;font-weight:400;letter-spacing:0;color:var(--ink)}
+  .home .hero h1 .line{display:block;white-space:nowrap}
+  .home .hero h1 .accent{color:var(--accent)}
+  .home .tagline{margin:6px 0 0;align-self:flex-start;padding:2px 6px;background:var(--yellow);border:2px solid var(--ink);box-shadow:0 0 0 1.3px var(--cream),1.8px 1.8px 0 1.3px var(--ink);font-family:var(--title);font-size:12px;line-height:1.25;color:var(--ink);white-space:nowrap}
+  .home .die-wrap{position:absolute;right:-2px;top:0;width:88px;display:flex;flex-direction:column;align-items:center;gap:4px;z-index:2}
+  .home .die-btn{appearance:none;padding:0;background:transparent;border:0;width:88px;height:88px;display:grid;place-items:center;transform:rotate(-6deg)}
+  .home .die-btn svg{width:100%;height:100%;display:block;overflow:visible}
+  .home .die-hint{position:relative;overflow:hidden;background:linear-gradient(180deg,#33291F,#1D1611 48%,#100D0A);color:var(--cream);font-size:11px;line-height:1;font-weight:800;letter-spacing:.02em;padding:4px 8px;border-radius:7px;border:2px solid var(--ink);box-shadow:0 0 0 1.3px var(--cream),2px 2.2px 0 1.3px var(--ink);transform:rotate(-3deg);white-space:nowrap}
+  .home .die-hint::before{content:"";position:absolute;left:3px;right:3px;top:1px;height:45%;border-radius:5px;background:linear-gradient(180deg,rgba(251,247,236,.45),rgba(251,247,236,0));pointer-events:none}
+  .home .hero-tab{position:absolute;right:12px;bottom:12px;transform:rotate(-5deg);background:linear-gradient(180deg,#33291F,#141414);color:var(--cream);font-family:var(--data);font-size:8px;line-height:1;letter-spacing:.1em;padding:4px 6px;border-radius:6px;border:2px solid var(--ink);box-shadow:0 0 0 1.3px var(--cream),2px 2px 0 1.3px var(--accent)}
+
+  .actions{flex:0 0 48px;height:48px;margin-top:8px;display:flex;gap:9px}
+  .btn{position:relative;flex:1;height:48px;display:flex;align-items:center;justify-content:center;gap:7px;border:2.5px solid var(--ink);border-radius:12px;font-family:var(--title);font-size:17px;letter-spacing:.5px;white-space:nowrap;cursor:pointer;appearance:none}
+  .btn svg{width:18px;height:18px;flex:none}
+  .btn-create{overflow:hidden;background:linear-gradient(180deg,#3A3026 0%,#1F1812 46%,#0F0C09 100%);color:var(--cream);box-shadow:0 0 0 2px var(--cream),3px 4px 0 2px var(--ink),inset 0 -3px 0 rgba(0,0,0,.5)}
+  .btn-create::before{content:"";position:absolute;left:6px;right:6px;top:2px;height:44%;border-radius:9px 9px 16px 16px;background:linear-gradient(180deg,rgba(251,247,236,.40),rgba(251,247,236,.09) 60%,rgba(251,247,236,0));pointer-events:none}
+  .btn-create::after{content:"";position:absolute;left:16px;top:5px;width:42px;height:7px;border-radius:50%;background:rgba(255,255,255,.55);filter:blur(2.4px);transform:rotate(-5deg);pointer-events:none}
+  .btn-create svg{color:var(--yellow);position:relative;z-index:1}
+  .btn-create span{position:relative;z-index:1}
+  .btn-join{background:linear-gradient(180deg,#FFE15A 0%,#FFD21E 45%,#F2BE08 100%);color:var(--ink);box-shadow:0 0 0 2px var(--cream),3px 4px 0 2px var(--ink),inset 0 2px 0 rgba(255,255,255,.55)}
+
+  .resume-strip{position:relative;flex:0 0 50px;height:50px;margin-top:8px;display:flex;align-items:center;gap:8px;padding:5px 7px 5px 6px;background:var(--cream);border:2.5px solid var(--ink);border-radius:11px;box-shadow:3px 4px 0 var(--ink);cursor:pointer}
+  .rs-stub{flex:none;width:35px;height:35px;display:grid;place-items:center;background:var(--blue);color:var(--cream);border:2px solid var(--ink);border-radius:8px;font-family:var(--data);font-size:16px;line-height:1;box-shadow:inset 0 0 0 1.4px rgba(251,247,236,.5)}
+  .rs-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .rs-line{display:flex;align-items:center;gap:5px;font-family:var(--title);font-size:13.5px;line-height:1.1;white-space:nowrap}
+  .rs-line em{font-style:normal;font-family:var(--data);font-size:8px;line-height:1;background:var(--ink);color:var(--cream);border-radius:4px;padding:2px 4px;letter-spacing:.03em}
+  .rs-sub{font-size:10.5px;line-height:1.3;font-weight:700;color:var(--soft-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rs-go{flex:none;height:33px;padding:0 10px;display:inline-flex;align-items:center;gap:3px;background:var(--yellow);border:2px solid var(--ink);border-radius:8px;font-family:var(--title);font-size:12.5px;line-height:1;box-shadow:0 0 0 1.3px var(--cream),2px 2px 0 1.3px var(--ink);white-space:nowrap;cursor:pointer;appearance:none}
+  .rs-go svg{width:12px;height:12px}
+
+  .sect{flex:0 0 28px;height:28px;margin-top:10px;display:flex;align-items:center;gap:8px}
+  .sect-tag{height:28px;padding:0 8px;display:inline-flex;align-items:center;gap:5px;background:var(--yellow);color:var(--ink);border:2.5px solid var(--ink);border-radius:8px;box-shadow:0 0 0 1.3px var(--cream),2px 2.5px 0 1.3px var(--ink);font-family:var(--title);font-size:14px;letter-spacing:.5px;white-space:nowrap}
+  .sect-tag svg{width:14px;height:14px;flex:none}
+  .sect-en{font-family:var(--data);font-size:11px;letter-spacing:.08em;white-space:nowrap}
+  .sect-line{flex:1;height:0;border-top:2px dashed rgba(20,20,20,.55)}
+  .sect-count{display:inline-flex;align-items:baseline;gap:4px;font-size:11px;font-weight:800;white-space:nowrap}
+  .sect-count b{font-family:var(--data);font-size:17px;font-weight:400;line-height:1}
+
+  .library{flex:1 1 auto;min-height:0;margin-top:7px;display:flex;flex-direction:column}
+  .card{position:relative;flex:0 0 158px;height:158px;filter:drop-shadow(4px 4px 0 var(--ink))}
+  .card::before,.card::after{content:"";position:absolute;background:var(--paper);border:2.5px solid var(--ink);border-radius:0 14px 14px 0;z-index:-1}
+  .card::before{left:8px;right:-9px;top:8px;bottom:-8px}
+  .card::after{left:4px;right:-4px;top:4px;bottom:-4px}
+  .ticket-ink{position:absolute;inset:0;background:var(--ink);border-radius:0 14px 14px 0;overflow:hidden;-webkit-mask-image:radial-gradient(circle 4.8px at 0 50%, transparent 96%, #000 100%);-webkit-mask-size:100% 12px;-webkit-mask-repeat:repeat-y;mask-image:radial-gradient(circle 4.8px at 0 50%, transparent 96%, #000 100%);mask-size:100% 12px;mask-repeat:repeat-y}
+  .ticket-paper{position:absolute;inset:2.5px;display:flex;background:var(--paper);border-radius:0 11.5px 11.5px 0;overflow:hidden;-webkit-mask-image:radial-gradient(circle 7.3px at -2.5px 50%, transparent 96%, #000 100%);-webkit-mask-size:100% 12px;-webkit-mask-repeat:repeat-y;-webkit-mask-position:0 -2.5px;mask-image:radial-gradient(circle 7.3px at -2.5px 50%, transparent 96%, #000 100%);mask-size:100% 12px;mask-repeat:repeat-y;mask-position:0 -2.5px}
+  .card+.card{margin-top:9px}
+  .stub{position:relative;flex:0 0 62px;width:62px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:9px 0 8px;border-right:2px dashed var(--ink);z-index:1}
+  .stub-ma{background:repeating-linear-gradient(90deg,#FFD21E 0 8px,#F2BE08 8px 10px);color:var(--ink)}
+  .stub-sd{background:repeating-linear-gradient(90deg,#1F44D9 0 8px,#1736B8 8px 10px);color:var(--cream)}
+  .stub::before,.stub::after{content:"";position:absolute;left:55px;width:14px;height:14px;border-radius:50%;background:var(--orange);border:2px solid var(--ink);z-index:2}
+  .stub::before{top:-7px}
+  .stub::after{bottom:-7px}
+  .stub-no{font-family:var(--data);font-size:9px;letter-spacing:.06em;line-height:1}
+  .stub-code{font-family:var(--data);font-size:22px;line-height:1}
+  .stub svg{width:22px;height:22px;flex:none}
+  .stub-bar{display:flex;flex-direction:column;align-items:center;gap:3px}
+  .stub-barcode{display:block;width:30px;height:10px;background:repeating-linear-gradient(90deg,currentColor 0 1.5px,transparent 1.5px 3.4px,currentColor 3.4px 4.3px,transparent 4.3px 6.6px)}
+  .stub-serial{font-family:var(--data);font-size:8px;line-height:1;letter-spacing:.05em}
+  .card-body{flex:1;min-width:0;display:flex;flex-direction:column;padding:8px 10px 8px 11px}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:4px}
+  .card-body h2{margin:0;font-family:var(--title);font-size:19px;font-weight:400;line-height:1.2;white-space:nowrap}
+  .admit{flex:none;font-family:var(--data);font-size:7.5px;line-height:1;letter-spacing:.06em;background:linear-gradient(180deg,#33291F,#141414);color:var(--cream);padding:4px 5px;border-radius:4px;border:1.5px solid var(--ink);box-shadow:0 0 0 1.3px var(--cream),1.8px 1.8px 0 1.3px var(--accent);transform:rotate(-4deg);white-space:nowrap}
+  .card-en{margin-top:1px;font-family:var(--data);font-size:11px;letter-spacing:.07em;color:#3E352C;white-space:nowrap}
+  .card-desc{margin:4px 0 0;font-size:12px;line-height:1.36;font-weight:600;letter-spacing:-.1px;color:var(--ink)}
+  .foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:4px}
+  .pills{display:flex;align-items:center;gap:4px}
+  .pill{height:20px;padding:0 5px;display:inline-flex;align-items:center;gap:3px;background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap}
+  .pill i{width:6px;height:6px;border-radius:50%;flex:none}
+  .dot-blue{background:var(--blue)}.dot-red{background:var(--red)}
+  .btns{display:flex;align-items:center;gap:4px}
+  .mini{position:relative;appearance:none;height:36px;padding:0 7px;border:2px solid var(--ink);border-radius:9px;font-family:var(--title);font-size:12px;white-space:nowrap;cursor:pointer}
+  .mini-rule{background:var(--cream);color:var(--ink);box-shadow:inset 0 2px 0 #fff,0 0 0 1.3px var(--cream),1.8px 2px 0 1.3px rgba(20,20,20,.85)}
+  .mini-play{overflow:hidden;background:linear-gradient(180deg,#33291F 0%,#1D1611 48%,#100D0A 100%);color:var(--cream);padding:0 8px;box-shadow:0 0 0 1.3px var(--cream),1.8px 2.2px 0 1.3px var(--ink)}
+  .mini-play::before{content:"";position:absolute;left:3px;right:3px;top:1.5px;height:42%;border-radius:7px;background:linear-gradient(180deg,rgba(251,247,236,.42),rgba(251,247,236,0));pointer-events:none}
+  .mini-play i{position:relative;z-index:1;font-style:normal}
+
+  .tip{flex:0 0 20px;height:20px;margin-top:auto;display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:.1px;white-space:nowrap}
+  .tip .rule{width:18px;height:0;border-top:2px dashed rgba(20,20,20,.5)}
+  .tip svg{width:12px;height:12px;flex:none}
+  .dock{flex:0 0 68px;height:68px;margin:0 -20px;padding:7px 9px 10px;display:flex;gap:4px;background:linear-gradient(180deg,#1F1812,#141414);z-index:2}
+  .dock-item{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--cream);font-size:11px;font-weight:800;letter-spacing:.2px;border:0;background:none;font-family:var(--display);padding:0;cursor:pointer;appearance:none}
+  .dock-item svg{width:19px;height:19px}
+  .dock-item.active{background:linear-gradient(180deg,#FFE15A,#FFD21E 45%,#F2BE08);color:var(--ink);border-radius:10px;box-shadow:inset 0 2px 0 rgba(255,255,255,.5)}
+  .dock-badge{position:absolute;top:2px;right:5px;min-width:15px;height:15px;padding:0 3px;display:inline-flex;align-items:center;justify-content:center;background:var(--red);color:var(--cream);border:1.5px solid var(--ink);border-radius:999px;font-family:var(--data);font-size:8px;line-height:1;font-style:normal}
+
+  /* ══════════ 02 历史战绩 ══════════ */
+  .hist-head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:10px}
+  .hist-head h2{margin:2px 0 0;font-family:var(--title);font-size:34px;line-height:1;font-weight:400;white-space:nowrap}
+  .rec-count{flex:none;display:inline-flex;align-items:baseline;gap:4px;padding:5px 8px;background:var(--ink);color:var(--cream);border:2px solid var(--ink);border-radius:8px;box-shadow:0 0 0 1.3px var(--cream),2px 2px 0 1.3px var(--ink);font-size:10.5px;font-weight:800;white-space:nowrap}
+  .rec-count b{font-family:var(--data);font-size:17px;font-weight:400;line-height:1}
+  .hist-sub{margin:5px 0 0;font-size:11.5px;line-height:1.35;font-weight:700;color:#3D2E21}
+  .filters{display:flex;gap:6px;margin-top:9px}
+  .filter{flex:1;height:32px;display:flex;align-items:center;justify-content:center;gap:4px;background:var(--cream);border:2px solid var(--ink);border-radius:8px;font-family:var(--display);font-size:12px;font-weight:800;letter-spacing:0;box-shadow:1.5px 2px 0 rgba(20,20,20,.9);white-space:nowrap;cursor:pointer;color:var(--ink);padding:0}
+  .filter b{font-family:var(--data);font-size:10px;font-weight:400}
+  .filter.active{background:var(--yellow);box-shadow:0 0 0 1.3px var(--cream),2px 2.2px 0 1.3px var(--ink)}
+  .hist-list{flex:1 1 auto;min-height:0;margin-top:10px;display:flex;flex-direction:column;gap:10px}
+  .h-card{position:relative;flex:0 0 162px;height:162px;display:flex;overflow:hidden;background:var(--cream);border:2.5px solid var(--ink);border-radius:12px;box-shadow:3px 4px 0 var(--ink)}
+  .h-card.interrupted{box-shadow:4px 5px 0 var(--ink)}
+  .h-stub{flex:none;width:52px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:9px 0 8px;border-right:2px dashed var(--ink);position:relative}
+  .h-stub.ma{background:repeating-linear-gradient(90deg,#FFD21E 0 7px,#F2BE08 7px 9px);color:var(--ink)}
+  .h-stub.sd{background:repeating-linear-gradient(90deg,#1F44D9 0 7px,#1736B8 7px 9px);color:var(--cream)}
+  .h-stub .no{font-family:var(--data);font-size:8px;line-height:1;letter-spacing:.05em}
+  .h-stub .code{font-family:var(--data);font-size:21px;line-height:1}
+  .h-stub .bar{width:26px;height:10px;background:repeating-linear-gradient(90deg,currentColor 0 1.3px,transparent 1.3px 3px,currentColor 3px 3.7px,transparent 3.7px 5.8px)}
+  .h-stub .serial{font-family:var(--data);font-size:8px;line-height:1}
+  .h-body{flex:1;min-width:0;padding:8px 10px 8px 11px;display:flex;flex-direction:column}
+  .h-top{display:flex;align-items:flex-start;justify-content:space-between;gap:5px}
+  .h-title{font-family:var(--title);font-size:17px;line-height:1.15;font-weight:400;white-space:nowrap}
+  .stamp{flex:none;display:inline-flex;align-items:center;height:22px;padding:0 6px;border:2px solid var(--ink);border-radius:5px;font-family:var(--display);font-size:10px;font-weight:900;letter-spacing:.05em;transform:rotate(-3deg);white-space:nowrap}
+  .stamp.interrupted{background:var(--yellow);color:var(--ink);box-shadow:1.5px 1.5px 0 var(--ink)}
+  .stamp.done{background:var(--ink);color:var(--cream);box-shadow:1.5px 1.5px 0 var(--accent)}
+  .h-meta{margin-top:3px;font-size:10.5px;line-height:1.3;font-weight:800;color:var(--soft-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .h-info{margin-top:3px;font-size:11px;line-height:1.3;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .h-info b{font-family:var(--data);font-weight:400;font-size:12px}
+  .h-foot{margin-top:auto;display:flex;align-items:center;gap:6px}
+  .hbtn{height:34px;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 12px;border:2px solid var(--ink);border-radius:8px;font-family:var(--title);font-size:13px;line-height:1;white-space:nowrap;cursor:pointer;box-shadow:2px 2px 0 var(--ink);background:var(--cream);color:var(--ink);appearance:none}
+  .hbtn svg{width:14px;height:14px;flex:none}
+  .hbtn.primary{background:linear-gradient(180deg,#FFE15A,#FFD21E 55%,#F2BE08);box-shadow:0 0 0 1.3px var(--cream),2px 2px 0 var(--ink)}
+  .hbtn.danger{color:var(--accent);padding:0 9px;background:var(--cream);box-shadow:1.6px 2px 0 var(--ink)}
+  .hist-note{flex:0 0 22px;height:22px;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:10.5px;font-weight:800;white-space:nowrap}
+  .hist-note svg{width:12px;height:12px;flex:none}
+
+  /* ══════════ 03 主机等待 ══════════ */
+  .wait-head{margin-top:12px}
+  .wait-head h2{margin:3px 0 0;font-family:var(--title);font-size:36px;line-height:1.02;font-weight:400;white-space:nowrap}
+  .wait-head p{margin:5px 0 0;font-size:11.5px;line-height:1.4;font-weight:700;color:#3D2E21}
+  .wait-match{display:flex;align-items:stretch;height:64px;margin-top:12px;overflow:hidden;background:var(--cream);border:2.5px solid var(--ink);border-radius:11px;box-shadow:3px 4px 0 var(--ink)}
+  .wm-stub{flex:none;width:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-right:2px dashed var(--ink)}
+  .wm-stub.ma{background:repeating-linear-gradient(90deg,#FFD21E 0 7px,#F2BE08 7px 9px);color:var(--ink)}
+  .wm-stub .no{font-family:var(--data);font-size:7.5px;line-height:1;letter-spacing:.04em}
+  .wm-stub b{font-family:var(--data);font-size:19px;font-weight:400;line-height:1}
+  .wm-body{flex:1;min-width:0;padding:8px 10px;display:flex;flex-direction:column;justify-content:center;gap:3px}
+  .wm-body h3{margin:0;font-family:var(--title);font-size:17px;font-weight:400;line-height:1.1;white-space:nowrap}
+  .wm-body p{margin:0;font-size:10.5px;line-height:1.3;font-weight:800;color:var(--soft-ink);white-space:nowrap}
+  .wm-state{flex:none;align-self:center;margin-right:10px;display:inline-flex;align-items:center;height:24px;padding:0 7px;background:var(--ink);color:var(--cream);border:2px solid var(--ink);border-radius:6px;font-family:var(--title);font-size:11px;white-space:nowrap;box-shadow:1.6px 1.8px 0 var(--accent)}
+  .progress-box{margin-top:12px;padding:10px 11px 9px;background:var(--cream);border:2.5px solid var(--ink);border-radius:12px;box-shadow:3px 4px 0 var(--ink)}
+  .pg-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .pg-top b{font-family:var(--title);font-size:15.5px;font-weight:400;white-space:nowrap}
+  .pg-top span{font-size:10px;font-weight:800;color:var(--soft-ink);white-space:nowrap}
+  .segbar{display:flex;gap:5px;margin-top:8px}
+  .segbar i{flex:1;height:8px;border:1.5px solid var(--ink);border-radius:999px;background:#EFE3CF}
+  .segbar i.on{background:var(--yellow)}
+  .players{list-style:none;margin:9px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+  .players li{display:flex;align-items:center;gap:7px;height:30px}
+  .pdot{width:11px;height:11px;flex:none;border:1.8px solid var(--ink);border-radius:50%}
+  .pdot.blue{background:#1F44D9}.pdot.red{background:#FF2D2D}.pdot.green{background:#2E8B57}.pdot.orange{background:#E07B1A}
+  .pname{flex:1;min-width:0;font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pbadge{flex:none;display:inline-flex;align-items:center;height:21px;padding:0 7px;border:1.8px solid var(--ink);border-radius:999px;font-size:9.5px;font-weight:800;white-space:nowrap}
+  .pbadge.on{background:var(--green);color:var(--cream);border-color:var(--ink)}
+  .pbadge.wait{background:#F2E6D2;color:#7B6C5B;border:1.8px dashed rgba(20,20,20,.5)}
+  .count-box{display:flex;align-items:center;gap:12px;margin-top:12px;padding:12px 13px;background:var(--paper);border:2.5px solid var(--ink);border-radius:12px;box-shadow:3px 4px 0 var(--ink)}
+  .ring{position:relative;flex:none;width:102px;height:102px}
+  .ring svg{width:100%;height:100%;display:block}
+  .ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--data);font-size:31px;line-height:1}
+  .ring .num small{font-family:var(--display);font-size:9px;font-weight:800;margin-top:3px;line-height:1}
+  .cd-title{font-family:var(--title);font-size:17px;line-height:1.1;white-space:nowrap}
+  .cd-copy{margin:5px 0 0;font-size:10.5px;line-height:1.5;font-weight:600;color:#3E352C}
+  .wait-cancel{margin-top:12px}
+  .wait-note{margin-top:auto;padding:9px 0 12px;text-align:center;font-size:10.5px;font-weight:800;color:rgba(20,20,20,.75);white-space:nowrap}
+
+  /* ══════════ 04 客机检测 ══════════ */
+  .scan{padding-bottom:14px}
+  .scan-state{display:none;margin-top:14px}
+  .phone[data-state="scan"] .scan-state.scan-only{display:block}
+  .phone[data-state="found"] .scan-state.scan-found-only{display:block}
+  .tag-yellow.scan-only{display:inline-block}
+  .tag-yellow.scan-found-only{display:none}
+  .phone[data-state="found"] .tag-yellow.scan-only{display:none}
+  .phone[data-state="found"] .tag-yellow.scan-found-only{display:inline-block}
+  .scan-kicker{font-family:var(--data);font-size:9px;letter-spacing:.14em;color:rgba(251,247,236,.58)}
+  .scan-h{margin:4px 0 0;font-family:var(--title);font-size:37px;line-height:1.05;font-weight:400;color:var(--cream);white-space:nowrap}
+  .scan-p{margin:6px 0 0;font-size:11.5px;line-height:1.5;font-weight:600;color:rgba(251,247,236,.72)}
+  .paper-card{background:var(--paper);color:var(--ink);border:2.5px solid var(--ink);border-radius:13px;box-shadow:4px 5px 0 var(--yellow)}
+  .radar-card{margin-top:14px;padding:10px 11px 10px}
+  .rc-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .tag-yellow{display:inline-block;padding:3px 7px;background:var(--yellow);border:2px solid var(--ink);border-radius:6px;font-family:var(--data);font-size:8.5px;line-height:1;letter-spacing:.04em;box-shadow:0 0 0 1.2px var(--cream),1.6px 1.6px 0 1.2px var(--ink);white-space:nowrap}
+  .rc-no{font-family:var(--data);font-size:8.5px;letter-spacing:.08em;color:var(--soft-ink)}
+  .radar{position:relative;width:136px;height:136px;margin:5px auto 3px;display:grid;place-items:center}
+  .radar .ring{position:absolute;border-radius:50%;border:2px solid rgba(20,20,20,.15)}
+  .radar .r1{width:48px;height:48px}
+  .radar .r2{width:86px;height:86px}
+  .radar .r3{width:124px;height:124px;border-style:dashed;border-color:rgba(20,20,20,.25)}
+  .orbit{position:absolute;inset:0;animation:spin 4s linear infinite}
+  .orbit i{position:absolute;left:50%;top:4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--yellow);border:2px solid var(--ink);box-shadow:0 0 0 4px rgba(255,210,30,.28)}
+  .radar-core{position:relative;width:48px;height:48px;display:grid;place-items:center;border:2.5px solid var(--ink);border-radius:50%;background:var(--ink);color:var(--cream);z-index:2;box-shadow:0 0 0 6px rgba(20,20,20,.07)}
+  .radar-core svg{width:23px;height:23px}
+  .found-check{display:none;position:absolute;right:6px;bottom:8px;width:32px;height:32px;place-items:center;border:2.5px solid var(--ink);border-radius:50%;background:var(--green);color:var(--cream);z-index:3;box-shadow:2px 2px 0 var(--ink)}
+  .found-check svg{width:16px;height:16px}
+  .phone[data-state="found"] .found-check{display:grid}
+  .phone[data-state="found"] .orbit{animation:none;opacity:.35}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .scan-match{display:flex;align-items:center;gap:8px;margin-top:2px;padding:6px 7px;background:var(--cream);border:2px solid var(--ink);border-radius:9px;box-shadow:1.6px 2px 0 var(--ink)}
+  .sm-stub{flex:none;width:34px;height:34px;display:grid;place-items:center;border:2px solid var(--ink);border-radius:7px;font-family:var(--data);font-size:15px;line-height:1}
+  .sm-stub.ma{background:repeating-linear-gradient(90deg,#FFD21E 0 6px,#F2BE08 6px 8px);color:var(--ink)}
+  .sm-stub.sd{background:repeating-linear-gradient(90deg,#1F44D9 0 6px,#1736B8 6px 8px);color:var(--cream)}
+  .sm-body{min-width:0}
+  .sm-body b{display:block;font-family:var(--title);font-size:13px;font-weight:400;line-height:1.15;white-space:nowrap}
+  .sm-body small{display:block;margin-top:2px;font-size:9.5px;line-height:1.2;font-weight:800;color:var(--soft-ink);white-space:nowrap}
+  .scan-steps{margin-top:12px;padding:7px 11px;background:var(--paper);color:var(--ink);border:2.5px solid var(--ink);border-radius:13px;box-shadow:4px 5px 0 rgba(255,255,255,.22)}
+  .sstep{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1.5px dashed rgba(20,20,20,.22);opacity:.45}
+  .sstep:last-child{border-bottom:0}
+  .sstep.active,.phone[data-state="found"] .sstep:nth-child(2){opacity:1}
+  .phone[data-state="found"] .sstep:nth-child(1){opacity:.55}
+  .sstep .sn{flex:none;width:24px;height:24px;display:grid;place-items:center;background:var(--cream);border:2px solid var(--ink);border-radius:7px;font-family:var(--data);font-size:8.5px;line-height:1}
+  .sstep.active .sn,.phone[data-state="found"] .sstep:nth-child(2) .sn{background:var(--yellow)}
+  .sstep div{flex:1;min-width:0}
+  .sstep b{display:block;font-size:12px;line-height:1.15;font-weight:900}
+  .sstep small{display:block;margin-top:1px;font-size:9.5px;line-height:1.25;font-weight:700;color:var(--soft-ink)}
+  .sstep .sdot{flex:none;width:10px;height:10px;border:1.7px solid var(--ink);border-radius:50%;background:#E8DBC6}
+  .sstep.active .sdot,.phone[data-state="found"] .sstep:nth-child(2) .sdot{background:var(--yellow)}
+  .scan-tip{display:flex;align-items:flex-start;gap:5px;margin-top:11px;font-size:10px;line-height:1.45;font-weight:700;color:rgba(251,247,236,.72)}
+  .scan-tip svg{flex:none;width:13px;height:13px;margin-top:1px}
+  .scan-cancel{margin-top:12px}
+
+  /* ══════════ 05 未找到主机 ══════════ */
+  .notfound{padding-bottom:14px}
+  .nf-card{margin-top:14px;padding:15px 15px 13px;background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;box-shadow:4px 5px 0 var(--ink)}
+  .nf-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .nf-flag{display:inline-block;padding:3px 7px;background:var(--red);color:var(--cream);border:2px solid var(--ink);border-radius:6px;font-family:var(--data);font-size:8.5px;line-height:1;letter-spacing:.04em;box-shadow:0 0 0 1.2px var(--cream),1.6px 1.6px 0 1.2px var(--ink);white-space:nowrap}
+  .nf-icon{width:78px;height:78px;margin:12px auto 8px;display:grid;place-items:center;border:2.5px solid var(--ink);border-radius:50%;background:#FFE3D1;box-shadow:3px 4px 0 var(--ink);color:var(--accent)}
+  .nf-icon svg{width:37px;height:37px}
+  .nf-card h2{margin:0;text-align:center;font-family:var(--title);font-size:30px;line-height:1.1;font-weight:400;white-space:nowrap}
+  .nf-card p{margin:7px 0 0;text-align:center;font-size:11.5px;line-height:1.55;font-weight:600;color:#3E352C}
+  .nf-match{display:flex;align-items:center;gap:8px;margin-top:12px;padding:6px 7px;background:var(--cream);border:2px solid var(--ink);border-radius:9px;box-shadow:1.6px 2px 0 var(--ink)}
+  .nf-keep{display:flex;align-items:center;gap:5px;margin-top:9px;font-size:10.5px;font-weight:800;color:var(--soft-ink)}
+  .nf-keep svg{width:14px;height:14px;flex:none}
+  .nf-retry{margin-top:14px}
+  .nf-back{margin-top:10px}
+  .nf-alt{margin-top:auto;margin-bottom:8px;padding:8px 10px;background:var(--ink);color:var(--cream);border:2px solid var(--ink);border-radius:9px;font-size:10px;line-height:1.5;font-weight:600;box-shadow:2px 2px 0 rgba(0,0,0,.25)}
+  .nf-alt b{color:var(--yellow);font-weight:900}
+
+  /* ══════════ 06 弹窗（超时/删除/详情） ══════════ */
+  .phone.home.dialogs .hero,.phone.home.dialogs .actions,.phone.home.dialogs .resume-strip,.phone.home.dialogs .sect,.phone.home.dialogs .tip,.phone.home.dialogs .dock{pointer-events:none}
+  .overlay{position:absolute;inset:0;z-index:30;display:none;align-items:center;justify-content:center;padding:0 20px;background:rgba(20,20,20,.64)}
+  .phone[data-modal="timeout"] .overlay[data-overlay="timeout"],
+  .phone[data-modal="delete"] .overlay[data-overlay="delete"],
+  .phone[data-modal="detail"] .overlay[data-overlay="detail"]{display:flex}
+  .modal{width:100%;background:var(--paper);border:2.5px solid var(--ink);border-radius:15px;box-shadow:5px 6px 0 rgba(20,20,20,.95);padding:14px 16px 15px;color:var(--ink)}
+  .m-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .m-tag{display:inline-block;padding:3px 7px;background:var(--yellow);border:2px solid var(--ink);border-radius:6px;font-family:var(--data);font-size:9px;line-height:1;box-shadow:0 0 0 1.3px var(--cream),1.8px 1.8px 0 1.3px var(--ink)}
+  .m-tag.red{background:var(--red);color:var(--cream)}
+  .m-no{font-family:var(--data);font-size:9px;letter-spacing:.08em;color:var(--soft-ink)}
+  .m-icon{width:52px;height:52px;margin:10px 0 4px;display:grid;place-items:center;border:2.5px solid var(--ink);border-radius:12px;background:var(--yellow);box-shadow:2px 2.5px 0 var(--ink)}
+  .m-icon.round{border-radius:50%;background:var(--orange);color:var(--cream)}
+  .m-icon.red{background:#FFE0D3;color:var(--accent)}
+  .m-icon svg{width:26px;height:26px}
+  .m-title{margin:3px 0 0;font-family:var(--title);font-size:30px;line-height:1.05;font-weight:400;white-space:nowrap}
+  .m-title.small{font-size:27px}
+  .m-sub{margin-top:4px;font-size:11.5px;line-height:1.3;font-weight:800;color:#5A4A39}
+  .m-body{margin:7px 0 0;font-size:11.5px;line-height:1.5;font-weight:600;color:#3E352C}
+  .m-ticket{display:flex;gap:8px;align-items:center;margin-top:9px;padding:6px 7px;border:2px solid var(--ink);border-radius:9px;background:var(--cream);box-shadow:1.8px 2px 0 var(--ink)}
+  .m-stub{flex:none;width:34px;height:34px;display:grid;place-items:center;border:2px solid var(--ink);border-radius:7px;font-family:var(--data);font-size:15px;line-height:1}
+  .m-stub.ma{background:repeating-linear-gradient(90deg,#FFD21E 0 6px,#F2BE08 6px 8px);color:var(--ink)}
+  .m-stub.sd{background:repeating-linear-gradient(90deg,#1F44D9 0 6px,#1736B8 6px 8px);color:var(--cream)}
+  .m-ticket b{display:block;font-size:12px;font-weight:900;line-height:1.25}
+  .m-ticket small{display:block;margin-top:2px;font-size:9.5px;line-height:1.25;font-weight:700;color:#5A4A39}
+  .m-actions{display:flex;gap:8px;margin-top:12px}
+  .m-btn{flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:4px;border:2.5px solid var(--ink);border-radius:9px;background:var(--cream);font-family:var(--title);font-size:14px;line-height:1;color:var(--ink);cursor:pointer;box-shadow:0 0 0 1.3px var(--cream),2px 2.5px 0 1.3px var(--ink);white-space:nowrap;appearance:none}
+  .m-btn.primary{background:linear-gradient(180deg,#FFE15A,#FFD21E 55%,#F2BE08)}
+  .m-btn.danger{background:var(--red);color:var(--cream)}
+  .m-btn.dark{background:linear-gradient(180deg,#3A3026 0%,#1F1812 46%,#0F0C09 100%);color:var(--cream)}
+  .m-score{display:flex;align-items:center;gap:10px;margin-top:10px;padding:9px 10px;border:2px solid var(--ink);border-radius:10px;background:var(--cream);box-shadow:2px 2px 0 var(--ink)}
+  .m-side{flex:1;min-width:0}
+  .m-side.right{text-align:right}
+  .m-side .who{font-size:10px;font-weight:800;color:var(--soft-ink);white-space:nowrap}
+  .m-side .pts{font-family:var(--data);font-size:24px;line-height:1;margin-top:3px}
+  .m-colon{font-family:var(--data);font-size:20px;line-height:1;color:var(--soft-ink)}
+  .m-flagline{display:flex;align-items:center;gap:5px;margin-top:9px;font-size:10px;font-weight:800;color:var(--soft-ink)}
+  .m-flagline svg{width:13px;height:13px;flex:none}
+
+  /* ══════════ 说明侧栏 ══════════ */
+  .spec .panel{background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;box-shadow:4px 5px 0 var(--ink);padding:16px 16px 17px}
+  .panel-kicker{font-family:var(--data);font-size:9px;letter-spacing:.12em;color:var(--soft-ink)}
+  .panel h2{margin:3px 0 0;font-family:var(--title);font-size:22px;font-weight:400;line-height:1.15}
+  .panel-lead{margin:7px 0 0;font-size:11px;line-height:1.5;font-weight:600;color:#3E352C}
+  ol.rules{margin:11px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px;counter-reset:r}
+  ol.rules li{position:relative;padding-left:23px;font-size:10.5px;line-height:1.48;font-weight:600;color:#3E352C;counter-increment:r}
+  ol.rules li::before{content:counter(r,decimal-leading-zero);position:absolute;left:0;top:1px;width:17px;height:17px;display:grid;place-items:center;background:var(--yellow);border:1.5px solid var(--ink);border-radius:5px;font-family:var(--data);font-size:7px;line-height:1;color:var(--ink)}
+  ol.rules b{color:var(--ink);font-weight:900}
+  .panel-divider{height:0;border-top:2px dashed rgba(20,20,20,.45);margin:12px 0 10px}
+  .mini-head{font-family:var(--title);font-size:14px;line-height:1.1;margin-bottom:6px}
+  .mini-dialog{display:flex;gap:9px;padding:9px;background:var(--cream);border:2px solid var(--ink);border-radius:10px;box-shadow:2px 3px 0 var(--ink);margin-bottom:12px}
+  .md-icon{flex:none;width:32px;height:32px;display:grid;place-items:center;border:2px solid var(--ink);border-radius:8px;background:#FFE0D3;color:var(--accent)}
+  .md-icon svg{width:16px;height:16px}
+  .md-title{font-family:var(--title);font-size:12.5px;line-height:1.2;white-space:nowrap}
+  .mini-dialog p{margin:3px 0 0;font-size:9.5px;line-height:1.45;font-weight:600;color:#3E352C}
+  .md-actions{display:flex;gap:5px;margin-top:6px}
+  .md-chip{display:inline-flex;height:24px;align-items:center;justify-content:center;padding:0 9px;border:2px solid var(--ink);border-radius:6px;background:var(--yellow);font-family:var(--title);font-size:10px;line-height:1;white-space:nowrap}
+  .md-chip.danger{background:var(--red);color:var(--cream);box-shadow:1.5px 1.5px 0 var(--ink)}
+  .panel-note{font-size:10px;line-height:1.55;font-weight:600;color:#3E352C;margin:0}
+  .panel-note b{font-weight:900;color:var(--ink)}
+  .data-list{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;font-size:10px;line-height:1.45;font-weight:600;color:#3E352C}
+  .data-list span{display:block;padding-left:10px;position:relative}
+  .data-list span::before{content:"";position:absolute;left:0;top:5px;width:5px;height:5px;background:var(--yellow);border:1.2px solid var(--ink);transform:rotate(45deg)}
+  .data-list b{color:var(--ink);font-weight:900}
+
+  /* ══════════ 单屏预览模式 ══════════ */
+  body.single-view{background:#E9E2D3}
+  body.single-view .board{display:block;width:375px;margin:0 auto;padding:0}
+  body.single-view .head,body.single-view .spec,body.single-view .cap{display:none}
+  body.single-view .col{display:none}
+  body.single-view .col.active{display:block}
+  body.single-view .phone{box-shadow:none}
+
+  @media print{body{background:#fff}.board{margin:0}}
+</style>
+</head>
+<body>
+<main class="board" id="board">
+  <header class="head">
+    <div>
+      <div class="eyebrow">P1 · MATCH ARCHIVE / RESUME · INTERACTION DESIGN v1</div>
+      <h1>历史战绩与中断对局恢复</h1>
+    </div>
+    <div class="head-meta">
+      双模拟器测试后的新增待优化项 · 2026-12-17
+      <b>375 × 812 · 延续 p1-home-v7 票务海报风</b>
+    </div>
+  </header>
+
+  <!-- ═══════════ 01 首页 ═══════════ -->
+  <section class="col" data-screen="home">
+    <div class="cap"><span class="num">01</span><div>首页 · 新增“继续上局”入口<small>只在存在中断记录时出现；点击恢复最近一条，其余在战绩页</small></div></div>
+    <div class="phone home">
+      <header class="topbar">
+        <div class="lan-tag">
+          <span class="lan-dot"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <span>本地联机</span>
+        </div>
+        <button class="mute" type="button" aria-label="声音开关">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.2h3.6L12.6 5v14l-5-4.2H4z"/><path d="M16 8.6a5 5 0 0 1 0 6.8"/><path d="M18.6 6a8.6 8.6 0 0 1 0 12"/></svg>
+        </button>
+      </header>
+
+      <section class="hero">
+        <div class="hero-cap">SINCE 2026 · 联机桌游大厅</div>
+        <h1><span class="line">局域网</span><span class="line">桌游<span class="accent">派对</span></span></h1>
+        <p class="tagline">和好友在同一 Wi-Fi 下开局</p>
+        <div class="die-wrap">
+          <button class="die-btn" type="button" aria-label="掷骰子">
+            <svg viewBox="0 0 104 104">
+              <path d="M26 26 Q30 21 37 21 L80 18 Q90 17 90.5 27 L92 68 Q92 78 84 82 L42 90 Q31 91 30 80 Z" fill="#141414" transform="translate(3,4)"/>
+              <path d="M26 26 L14 38 L15 92 L30 80 Z" fill="#DCC7A2" stroke="#141414" stroke-width="1.6"/>
+              <path d="M30 80 L42 90 L92 68 Q92 78 84 82 L42 90 Z" fill="#C4AB82" stroke="#141414" stroke-width="1.6"/>
+              <path d="M26 26 Q30 21 37 21 L80 18 Q90 17 90.5 27 L92 68 Q92 78 84 82 L42 90 Q31 91 30 80 Z" fill="#FBF7EC" stroke="#141414" stroke-width="2.6"/>
+              <g fill="#141414"><circle cx="46" cy="40" r="5"/><circle cx="74" cy="37" r="5"/><circle cx="60" cy="55" r="5"/><circle cx="44" cy="70" r="5"/><circle cx="74" cy="67" r="5"/></g>
+            </svg>
+          </button>
+          <div class="die-hint">点我掷骰</div>
+        </div>
+        <div class="hero-tab">HOME / 01</div>
+      </section>
+
+      <section class="actions">
+        <button class="btn btn-create" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>
+          <span>创建房间</span>
+        </button>
+        <button class="btn btn-join" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h6v16h-6"/><path d="M3 12h11"/><path d="m10 8 4 4-4 4"/></svg>
+          加入房间
+        </button>
+      </section>
+
+      <button class="resume-strip" type="button" data-goto="host_wait">
+        <span class="rs-stub">SD</span>
+        <span class="rs-txt">
+          <span class="rs-line">继续上局<em>中断</em></span>
+          <span class="rs-sub">璀璨宝石对决 · 12-17 12:20</span>
+        </span>
+        <span class="rs-go">继续
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </span>
+      </button>
+
+      <div class="sect">
+        <div class="sect-tag">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.2" fill="currentColor" stroke="none"/></svg>
+          游戏库
+        </div>
+        <div class="sect-en">COLLECTION</div>
+        <div class="sect-line"></div>
+        <div class="sect-count"><b>02</b><span>款桌游</span></div>
+      </div>
+
+      <main class="library">
+        <article class="card">
+          <div class="ticket-ink"><div class="ticket-paper">
+            <div class="stub stub-ma">
+              <span class="stub-no">NO.01</span>
+              <span class="stub-code">MA</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15.5" cy="4.5" r="2.2"/><path d="M13.8 8.2 10 11.5l3.2 3.2 1 4.8"/><path d="M10.4 11.8 6 13.6"/><path d="M14 10.4l4 1.4"/></svg>
+              <div class="stub-bar"><span class="stub-barcode"></span><span class="stub-serial">T-0001</span></div>
+            </div>
+            <div class="card-body">
+              <div class="card-head"><h2>胡闹运动会</h2><span class="admit">ADMIT ONE</span></div>
+              <div class="card-en">MAGICAL ATHLETE</div>
+              <p class="card-desc">轮抽运动员、暗选派员、掷骰竞速，<br>四场争夺金银铜。</p>
+              <div class="foot">
+                <div class="pills"><span class="pill"><i class="dot-blue"></i>2-6 人</span><span class="pill"><i class="dot-red"></i>约 30 分钟</span></div>
+                <div class="btns"><button class="mini mini-rule" type="button">规则</button><button class="mini mini-play" type="button"><i>创建</i></button></div>
+              </div>
+            </div>
+          </div></div>
+        </article>
+        <article class="card">
+          <div class="ticket-ink"><div class="ticket-paper">
+            <div class="stub stub-sd">
+              <span class="stub-no">NO.02</span>
+              <span class="stub-code">SD</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 19.5 11 12 18.5 4.5 11z"/><path d="M12 7.5 16 11l-4 3.5L8 11z"/></svg>
+              <div class="stub-bar"><span class="stub-barcode"></span><span class="stub-serial">T-0002</span></div>
+            </div>
+            <div class="card-body">
+              <div class="card-head"><h2>璀璨宝石对决</h2><span class="admit">ADMIT ONE</span></div>
+              <div class="card-en">SPLENDOR DUEL</div>
+              <p class="card-desc">拿筹码、购珠宝卡、攒声望与王冠，<br>三条胜利路线。</p>
+              <div class="foot">
+                <div class="pills"><span class="pill"><i class="dot-blue"></i>2 人</span><span class="pill"><i class="dot-red"></i>约 30 分钟</span></div>
+                <div class="btns"><button class="mini mini-rule" type="button">规则</button><button class="mini mini-play" type="button"><i>创建</i></button></div>
+              </div>
+            </div>
+          </div></div>
+        </article>
+      </main>
+
+      <div class="tip">
+        <span class="rule"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>
+        <span>同一 Wi-Fi 下自动发现房间</span>
+        <span class="rule"></span>
+      </div>
+
+      <nav class="dock" aria-label="底部导航">
+        <button class="dock-item active" type="button" data-goto="home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.5 10.5V20h11v-9.5"/><path d="M10 20v-5h4v5"/></svg>
+          <span>首页</span>
+        </button>
+        <button class="dock-item" type="button" data-goto="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+          <span>战绩</span><i class="dock-badge">1</i>
+        </button>
+        <button class="dock-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5c3-1.3 5.6-1 8 .9 2.4-1.9 5-2.2 8-.9v13c-3-1.3-5.6-1-8 .9-2.4-1.9-5-2.2-8-.9z"/><path d="M12 6.4v13"/></svg>
+          <span>规则库</span>
+        </button>
+        <button class="dock-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="8" cy="17" r="2.2" fill="currentColor" stroke="none"/></svg>
+          <span>设置</span>
+        </button>
+      </nav>
+    </div>
+  </section>
+
+  <!-- ═══════════ 02 战绩页 ═══════════ -->
+  <section class="col" data-screen="history">
+    <div class="cap"><span class="num">02</span><div>战绩页 · 一级页签<small>中断与已完成混排；只有中断记录有“继续”和“删除”</small></div></div>
+    <div class="phone hist">
+      <header class="topbar">
+        <div class="lan-tag">
+          <span class="lan-dot"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <span>本地联机</span>
+        </div>
+        <button class="mute" type="button" aria-label="声音开关">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.2h3.6L12.6 5v14l-5-4.2H4z"/><path d="M16 8.6a5 5 0 0 1 0 6.8"/><path d="M18.6 6a8.6 8.6 0 0 1 0 12"/></svg>
+        </button>
+      </header>
+
+      <div class="hist-head">
+        <div>
+          <div class="kicker">MATCH ARCHIVE</div>
+          <h2>历史战绩</h2>
+        </div>
+        <span class="rec-count"><b>3</b><span>场记录</span></span>
+      </div>
+      <p class="hist-sub">中断的对局不会消失，等你们回来继续。</p>
+
+      <div class="filters">
+        <button class="filter active" type="button">全部 <b>3</b></button>
+        <button class="filter" type="button">中断 <b>1</b></button>
+        <button class="filter" type="button">已完成 <b>2</b></button>
+      </div>
+
+      <div class="hist-list">
+        <article class="h-card interrupted">
+          <div class="h-stub ma"><span class="no">NO.01</span><span class="code">MA</span><span class="bar"></span><span class="serial">T-1024</span></div>
+          <div class="h-body">
+            <div class="h-top"><span class="h-title">胡闹运动会</span><span class="stamp interrupted">中断</span></div>
+            <div class="h-meta">第 2 场中断 · 12-17 12:20 · 4 人桌</div>
+            <div class="h-info">你、玩家218、玩家480、玩家610</div>
+            <div class="h-foot">
+              <button class="hbtn primary" type="button" data-goto="guest_scan">继续对局
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+              </button>
+              <button class="hbtn danger" type="button" data-goto="delete">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7 7.5 20h9L17.5 7"/><path d="M10 11v5M14 11v5"/></svg>
+                删除
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <article class="h-card">
+          <div class="h-stub sd"><span class="no">NO.02</span><span class="code">SD</span><span class="bar"></span><span class="serial">T-1023</span></div>
+          <div class="h-body">
+            <div class="h-top"><span class="h-title">璀璨宝石对决</span><span class="stamp done">已完成</span></div>
+            <div class="h-meta">12-17 12:05 · 2 人桌 · 约 28 分钟</div>
+            <div class="h-info">胜利 · 你 <b>20</b> : <b>16</b> 玩家218</div>
+            <div class="h-foot">
+              <button class="hbtn" type="button" data-goto="detail">查看详情</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="h-card">
+          <div class="h-stub ma"><span class="no">NO.01</span><span class="code">MA</span><span class="bar"></span><span class="serial">T-1022</span></div>
+          <div class="h-body">
+            <div class="h-top"><span class="h-title">胡闹运动会</span><span class="stamp done">已完成</span></div>
+            <div class="h-meta">12-16 22:15 · 4 人桌 · 约 34 分钟</div>
+            <div class="h-info">第 1 名 · 你获得 <b>20</b> 分</div>
+            <div class="h-foot">
+              <button class="hbtn" type="button" data-goto="detail">查看详情</button>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="hist-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2.5"/></svg>
+        记录只保存在本机 · 恢复需原班玩家到齐
+      </div>
+
+      <nav class="dock" aria-label="底部导航">
+        <button class="dock-item" type="button" data-goto="home">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.5 10.5V20h11v-9.5"/><path d="M10 20v-5h4v5"/></svg>
+          <span>首页</span>
+        </button>
+        <button class="dock-item active" type="button" data-goto="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+          <span>战绩</span>
+        </button>
+        <button class="dock-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5c3-1.3 5.6-1 8 .9 2.4-1.9 5-2.2 8-.9v13c-3-1.3-5.6-1-8 .9-2.4-1.9-5-2.2-8-.9z"/><path d="M12 6.4v13"/></svg>
+          <span>规则库</span>
+        </button>
+        <button class="dock-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="8" cy="17" r="2.2" fill="currentColor" stroke="none"/></svg>
+          <span>设置</span>
+        </button>
+      </nav>
+    </div>
+  </section>
+
+  <!-- ═══════════ 03 主机等待 ═══════════ -->
+  <section class="col" data-screen="host_wait">
+    <div class="cap"><span class="num">03</span><div>主机恢复 · 等待玩家载入<small>全员到齐自动进入；60 秒未到齐 → 玩家不足并回大厅</small></div></div>
+    <div class="phone wait">
+      <header class="topbar">
+        <div class="lan-tag">
+          <span class="lan-dot"></span>
+          <span>恢复对局</span>
+        </div>
+        <span class="top-stamp">HOST / 03</span>
+      </header>
+
+      <section class="wait-head">
+        <div class="kicker">MATCH RESTORE</div>
+        <h2>正在恢复对局</h2>
+        <p>对局数据已从本机载入，正在等原班玩家回来。</p>
+      </section>
+
+      <section class="wait-match">
+        <div class="wm-stub ma"><span class="no">NO.01</span><b>MA</b></div>
+        <div class="wm-body">
+          <h3>胡闹运动会</h3>
+          <p>第 2 场 · 4 人桌 · 中断于 12-17 12:20</p>
+        </div>
+        <span class="wm-state">已载入</span>
+      </section>
+
+      <section class="progress-box">
+        <div class="pg-top"><b>已载入 1/4</b><span>全员到齐后自动进入对局</span></div>
+        <div class="segbar"><i class="on"></i><i></i><i></i><i></i></div>
+        <ul class="players">
+          <li><span class="pdot orange"></span><span class="pname">玩家218（你 · 房主）</span><span class="pbadge on">已载入</span></li>
+          <li><span class="pdot blue"></span><span class="pname">玩家125</span><span class="pbadge wait">等待载入…</span></li>
+          <li><span class="pdot red"></span><span class="pname">玩家480</span><span class="pbadge wait">等待载入…</span></li>
+          <li><span class="pdot green"></span><span class="pname">玩家610</span><span class="pbadge wait">等待载入…</span></li>
+        </ul>
+      </section>
+
+      <section class="count-box">
+        <div class="ring">
+          <svg viewBox="0 0 102 102">
+            <circle cx="51" cy="51" r="43" fill="none" stroke="#E8DAC2" stroke-width="9"/>
+            <circle cx="51" cy="51" r="43" fill="none" stroke="#FF5A1A" stroke-width="9" stroke-linecap="round" stroke-dasharray="270.2" stroke-dashoffset="81" transform="rotate(-90 51 51)"/>
+          </svg>
+          <div class="num">42<small>秒</small></div>
+        </div>
+        <div>
+          <div class="cd-title">等待玩家载入…</div>
+          <p class="cd-copy">请玩家打开「战绩」，选择本局「继续对局」。<br>60 秒内未到齐将返回大厅，记录仍会保留。</p>
+        </div>
+      </section>
+
+      <button class="wide-btn wait-cancel" type="button" data-goto="history">取消并保留记录</button>
+
+      <div class="wait-note">2 人局显示 1 位对手，规则相同 · 等待期间不会修改对局数据</div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 04 客机检测 ═══════════ -->
+  <section class="col" data-screen="guest_scan">
+    <div class="cap"><span class="num">04</span><div>客机连接 · 正在检测主机<small>不要求重新输入 IP；检测通过后用保存的令牌自动载入</small></div></div>
+    <div class="phone dark scan" id="guest-scan-phone" data-state="scan">
+      <header class="topbar">
+        <div class="lan-tag yellow-dot">
+          <span class="lan-dot"></span>
+          <span>恢复对局</span>
+        </div>
+        <span class="top-stamp">GUEST / 04</span>
+      </header>
+
+      <div class="scan-state scan-only">
+        <div class="scan-kicker">JOIN MATCH</div>
+        <h2 class="scan-h">正在检测主机…</h2>
+        <p class="scan-p">正在寻找已载入这局的主机，检测通过后自动载入。</p>
+      </div>
+      <div class="scan-state scan-found-only">
+        <div class="scan-kicker">HOST FOUND</div>
+        <h2 class="scan-h">主机已找到</h2>
+        <p class="scan-p">正在载入对局… 请稍候，马上回到牌桌。</p>
+      </div>
+
+      <section class="radar-card paper-card">
+        <div class="rc-head">
+          <span class="tag-yellow scan-only">SCANNING</span>
+          <span class="tag-yellow scan-found-only">HOST FOUND</span>
+          <span class="rc-no">MATCH / 04</span>
+        </div>
+        <div class="radar">
+          <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+          <div class="orbit"><i></i></div>
+          <div class="radar-core">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+          </div>
+          <div class="found-check">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg>
+          </div>
+        </div>
+        <div class="scan-match">
+          <div class="sm-stub ma">MA</div>
+          <div class="sm-body"><b>胡闹运动会</b><small>4 人桌 · 中断于 12-17 12:20</small></div>
+        </div>
+      </section>
+
+      <section class="scan-steps">
+        <div class="sstep active"><span class="sn">01</span><div><b>找到主机</b><small>检测局域网内的房间与在线主机</small></div><i class="sdot"></i></div>
+        <div class="sstep"><span class="sn">02</span><div><b>验证对局</b><small>核对对局号与保存的加入令牌</small></div><i class="sdot"></i></div>
+        <div class="sstep"><span class="sn">03</span><div><b>载入数据</b><small>同步权威状态并回到牌桌</small></div><i class="sdot"></i></div>
+      </section>
+
+      <div class="scan-tip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>
+        <span>需房主先在本机「战绩」中载入此局；两台设备在同一 Wi-Fi。</span>
+      </div>
+
+      <button class="wide-btn scan-cancel" type="button" data-goto="history">取消</button>
+    </div>
+  </section>
+
+  <!-- ═══════════ 05 未找到主机 ═══════════ -->
+  <section class="col" data-screen="guest_notfound">
+    <div class="cap"><span class="num">05</span><div>客机异常 · 未检测到主机玩家<small>保留记录，可重试；主机在线但未载入时用另一条文案</small></div></div>
+    <div class="phone notfound">
+      <header class="topbar">
+        <div class="lan-tag">
+          <span class="lan-dot"></span>
+          <span>恢复对局</span>
+        </div>
+        <span class="top-stamp">GUEST / 05</span>
+      </header>
+
+      <section class="nf-card">
+        <div class="nf-top">
+          <span class="nf-flag">NO HOST FOUND</span>
+          <span class="kicker">MATCH / 05</span>
+        </div>
+        <div class="nf-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15 5.5 18.5"/><path d="M4 14.5 6.5 17"/><path d="M15 9l3.5-3.5"/><path d="M17.5 7 20 9.5"/><path d="m9.5 9.5 5 5"/><path d="m14.5 9.5-5 5"/><path d="M3 3l18 18"/></svg>
+        </div>
+        <h2>未检测到主机玩家</h2>
+        <p>请确认房主已在线，并在「战绩」中载入本局；<br>两台设备需连接同一 Wi-Fi。</p>
+        <div class="nf-match">
+          <div class="sm-stub ma">MA</div>
+          <div class="sm-body"><b>胡闹运动会</b><small>4 人桌 · 中断于 12-17 12:20</small></div>
+        </div>
+        <div class="nf-keep">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2.5"/></svg>
+          已保留这条记录，可稍后重试
+        </div>
+      </section>
+
+      <button class="wide-btn primary nf-retry" type="button" data-goto="guest_scan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.7-4.2"/><path d="M4 5v4h4"/><path d="M4 13a8 8 0 0 0 14.7 4.2"/><path d="M20 19v-4h-4"/></svg>
+        重新检测
+      </button>
+      <button class="wide-btn nf-back" type="button" data-goto="history">返回战绩</button>
+
+      <div class="nf-alt"><b>另一种情况</b> 主机在线但尚未载入本局时，提示「主机尚未载入该对局」。</div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 06 弹窗（默认超时；删除/详情为单视图） ═══════════ -->
+  <section class="col" data-screen="dialogs">
+    <div class="cap"><span class="num">06</span><div>超时返回大厅 · 关键弹窗<small>删除确认与已完成详情见单视图 / 右侧说明</small></div></div>
+    <div class="phone home dialogs" id="dialogs" data-modal="timeout">
+      <header class="topbar">
+        <div class="lan-tag">
+          <span class="lan-dot"></span>
+          <span>本地联机</span>
+        </div>
+        <button class="mute" type="button" aria-label="声音开关">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.2h3.6L12.6 5v14l-5-4.2H4z"/><path d="M16 8.6a5 5 0 0 1 0 6.8"/><path d="M18.6 6a8.6 8.6 0 0 1 0 12"/></svg>
+        </button>
+      </header>
+      <section class="hero">
+        <div class="hero-cap">SINCE 2026 · 联机桌游大厅</div>
+        <h1><span class="line">局域网</span><span class="line">桌游<span class="accent">派对</span></span></h1>
+        <p class="tagline">和好友在同一 Wi-Fi 下开局</p>
+        <div class="die-wrap">
+          <button class="die-btn" type="button" aria-label="掷骰子">
+            <svg viewBox="0 0 104 104">
+              <path d="M26 26 Q30 21 37 21 L80 18 Q90 17 90.5 27 L92 68 Q92 78 84 82 L42 90 Q31 91 30 80 Z" fill="#141414" transform="translate(3,4)"/>
+              <path d="M26 26 L14 38 L15 92 L30 80 Z" fill="#DCC7A2" stroke="#141414" stroke-width="1.6"/>
+              <path d="M30 80 L42 90 L92 68 Q92 78 84 82 L42 90 Z" fill="#C4AB82" stroke="#141414" stroke-width="1.6"/>
+              <path d="M26 26 Q30 21 37 21 L80 18 Q90 17 90.5 27 L92 68 Q92 78 84 82 L42 90 Q31 91 30 80 Z" fill="#FBF7EC" stroke="#141414" stroke-width="2.6"/>
+              <g fill="#141414"><circle cx="46" cy="40" r="5"/><circle cx="74" cy="37" r="5"/><circle cx="60" cy="55" r="5"/><circle cx="44" cy="70" r="5"/><circle cx="74" cy="67" r="5"/></g>
+            </svg>
+          </button>
+          <div class="die-hint">点我掷骰</div>
+        </div>
+        <div class="hero-tab">HOME / 01</div>
+      </section>
+      <section class="actions">
+        <button class="btn btn-create" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>
+          <span>创建房间</span>
+        </button>
+        <button class="btn btn-join" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h6v16h-6"/><path d="M3 12h11"/><path d="m10 8 4 4-4 4"/></svg>
+          加入房间
+        </button>
+      </section>
+      <div class="resume-strip">
+        <span class="rs-stub">SD</span>
+        <span class="rs-txt">
+          <span class="rs-line">继续上局<em>中断</em></span>
+          <span class="rs-sub">璀璨宝石对决 · 12-17 12:20</span>
+        </span>
+        <span class="rs-go">继续
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </span>
+      </div>
+      <div class="sect">
+        <div class="sect-tag">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.2" fill="currentColor" stroke="none"/></svg>
+          游戏库
+        </div>
+        <div class="sect-en">COLLECTION</div>
+        <div class="sect-line"></div>
+        <div class="sect-count"><b>02</b><span>款桌游</span></div>
+      </div>
+      <div class="tip">
+        <span class="rule"></span>
+        <span>同一 Wi-Fi 下自动发现房间</span>
+        <span class="rule"></span>
+      </div>
+      <nav class="dock" aria-label="底部导航">
+        <button class="dock-item active" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.5 10.5V20h11v-9.5"/><path d="M10 20v-5h4v5"/></svg>
+          <span>首页</span>
+        </button>
+        <button class="dock-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+          <span>战绩</span><i class="dock-badge">1</i>
+        </button>
+        <button class="dock-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5c3-1.3 5.6-1 8 .9 2.4-1.9 5-2.2 8-.9v13c-3-1.3-5.6-1-8 .9-2.4-1.9-5-2.2-8-.9z"/><path d="M12 6.4v13"/></svg>
+          <span>规则库</span>
+        </button>
+        <button class="dock-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="8" cy="17" r="2.2" fill="currentColor" stroke="none"/></svg>
+          <span>设置</span>
+        </button>
+      </nav>
+
+      <!-- 超时返回大厅 -->
+      <div class="overlay" data-overlay="timeout">
+        <div class="modal">
+          <div class="m-top"><span class="m-tag">TIME UP</span><span class="m-no">NO.06 / TIMEOUT</span></div>
+          <div class="m-icon round">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12"/><path d="M7 3v3c0 2.4 2 4.4 5 5 3-.6 5-2.6 5-5V3"/><path d="M7 21h10"/><path d="M8 21v-3c0-2.2 1.9-4.1 4-4.6 2.1.5 4 2.4 4 4.6v3"/><path d="M9.5 14h5"/></svg>
+          </div>
+          <h3 class="m-title">玩家不足</h3>
+          <div class="m-sub">60 秒内未等到原班玩家 · 已返回大厅</div>
+          <p class="m-body">还没等到所有玩家载入。本局没有丢失，已保留在「战绩」里，随时可以再点一次继续。</p>
+          <div class="m-ticket">
+            <span class="m-stub ma">MA</span>
+            <div><b>胡闹运动会 · 4 人桌</b><small>已载入 1/4 · 中断于 12-17 12:20</small></div>
+          </div>
+          <div class="m-actions">
+            <button class="m-btn primary" type="button" data-goto="home">返回大厅</button>
+            <button class="m-btn" type="button" data-goto="host_wait">再等 60 秒</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 删除确认 -->
+      <div class="overlay" data-overlay="delete">
+        <div class="modal">
+          <div class="m-top"><span class="m-tag red">DELETE SAVE</span><span class="m-no">NO.06 / DELETE</span></div>
+          <div class="m-icon red">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7 7.5 20h9L17.5 7"/><path d="M10 11v5M14 11v5"/></svg>
+          </div>
+          <h3 class="m-title small">删除这条中断记录？</h3>
+          <div class="m-sub">操作不可撤销</div>
+          <p class="m-body">删除后本机无法恢复这局。若你是房主，客机保存的恢复入口也会失效，对方再点会看到「对局已失效」。</p>
+          <div class="m-ticket">
+            <span class="m-stub ma">MA</span>
+            <div><b>胡闹运动会 · 4 人桌</b><small>中断于 12-17 12:20 · 进度已保留</small></div>
+          </div>
+          <div class="m-actions">
+            <button class="m-btn primary" type="button" data-goto="history">保留</button>
+            <button class="m-btn danger" type="button" data-goto="history">删除记录</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 已完成对局详情 -->
+      <div class="overlay" data-overlay="detail">
+        <div class="modal">
+          <div class="m-top"><span class="m-tag">MATCH REPORT</span><span class="m-no">NO.06 / RESULT</span></div>
+          <h3 class="m-title">璀璨宝石对决</h3>
+          <div class="m-sub">已完成 · 只读 · 12-17 12:05 · 2 人桌</div>
+          <div class="m-score">
+            <div class="m-side"><div class="who">你 · 先手</div><div class="pts">20</div></div>
+            <div class="m-colon">:</div>
+            <div class="m-side right"><div class="who">玩家218</div><div class="pts">16</div></div>
+          </div>
+          <div class="m-flagline">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
+            声望 20 · 王冠达标 · 胜利
+          </div>
+          <p class="m-body">完整对局只保留结果摘要，不再占用可恢复快照。需要复盘时可以查看双方最终数据。</p>
+          <div class="m-actions">
+            <button class="m-btn primary" type="button" data-goto="history">关闭</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════ 说明侧栏 ═══════════ -->
+  <aside class="spec">
+    <div class="panel">
+      <div class="panel-kicker">RESUME RULES</div>
+      <h2>只有点开，才会回来</h2>
+      <p class="panel-lead">“战绩”是与首页平级的第四个一级页。中断记录和新对局并存，旧记录不会被覆盖。</p>
+      <ol class="rules">
+        <li><b>首页</b>只在有中断记录时出现“继续上局”，默认最近一条；其余在战绩页。</li>
+        <li><b>战绩页</b>混排中断/已完成；中断可继续、删除；已完成只读。</li>
+        <li><b>主机</b>点击后恢复数据，进入等待页：显示已载入人数与 60s 倒计时；全员到齐自动进入对局。</li>
+        <li><b>超时/取消</b>释放房间并返回大厅，记录仍保留，可再次载入；不会自动重开。</li>
+        <li><b>客机</b>点击后检测主机：未找到提示“未检测到主机玩家”，找到后自动用原令牌载入。</li>
+        <li><b>删除</b>需确认；主机删除权威存档后，客机旧入口会提示“对局已失效”。</li>
+      </ol>
+      <div class="panel-divider"></div>
+      <div class="mini-head">删除确认 · 样式</div>
+      <div class="mini-dialog">
+        <div class="md-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7 7.5 20h9L17.5 7"/><path d="M10 11v5M14 11v5"/></svg>
+        </div>
+        <div>
+          <div class="md-title">删除这条中断记录？</div>
+          <p>本机无法恢复；房主删除后客机入口也会失效。</p>
+          <div class="md-actions"><span class="md-chip">保留</span><span class="md-chip danger">删除记录</span></div>
+        </div>
+      </div>
+      <div class="mini-head">数据与实现的落点</div>
+      <div class="data-list">
+        <span><b>主机</b>保存权威完整快照、原班玩家的 join_token 与房间号。</span>
+        <span><b>客机</b>只保存恢复指针（对局号、主机地址、令牌、座位和摘要），不保存第二份完整状态。</span>
+        <span><b>存储</b>独立的 MatchHistoryStore，按对局分文件原子写入；不覆盖旧中断记录，已完成只留摘要。</span>
+        <span><b>恢复</b>复用 HostSession.restore / rejoin；等待期间冻结对局，全员到齐才进入牌桌。</span>
+        <span><b>边界</b>同一时间只允许一个恢复会话；版本不兼容则提示不可恢复；离开对局可保留或放弃进度。</span>
+      </div>
+      <div class="panel-divider"></div>
+      <p class="panel-note">故事板演示路径：首页“继续”→ 03 主机等待；战绩“继续”→ 04/05 客机检测。<br>完整的需求评估、边界与验收清单见 <b>测试报告 §4 新增待优化项</b>。</p>
+    </div>
+  </aside>
+</main>
+
+<script>
+(function(){
+  var screenMap = {
+    home:'home', history:'history', host_wait:'host_wait',
+    guest_scan:'guest_scan', guest_found:'guest_scan', guest_notfound:'guest_notfound',
+    timeout:'dialogs', delete:'dialogs', detail:'dialogs'
+  };
+  var dialogs = document.getElementById('dialogs');
+  var scanPhone = document.getElementById('guest-scan-phone');
+
+  function setSingle(view){
+    var mapped = screenMap[view];
+    if (!mapped) {
+      view = null;
+      mapped = null;
+    }
+    document.body.classList.toggle('single-view', !!view);
+    document.querySelectorAll('.col[data-screen]').forEach(function(col){
+      col.classList.toggle('active', mapped === col.dataset.screen);
+    });
+    if (view === 'timeout' || view === 'delete' || view === 'detail') {
+      dialogs.dataset.modal = view;
+    }
+    if (scanPhone) {
+      scanPhone.dataset.state = (view === 'guest_found') ? 'found' : 'scan';
+    }
+    if (view) {
+      history.replaceState(null, '', '?view=' + view);
+    } else {
+      history.replaceState(null, '', location.pathname);
+    }
+    window.scrollTo(0, 0);
+  }
+
+  document.querySelectorAll('[data-goto]').forEach(function(el){
+    el.addEventListener('click', function(ev){
+      ev.preventDefault();
+      ev.stopPropagation();
+      setSingle(el.getAttribute('data-goto'));
+    });
+  });
+
+  document.querySelectorAll('.filter').forEach(function(f){
+    f.addEventListener('click', function(){
+      document.querySelectorAll('.filter').forEach(function(x){
+        x.classList.toggle('active', x === f);
+      });
+    });
+  });
+
+  document.addEventListener('keydown', function(ev){
+    if (ev.key === 'Escape' && document.body.classList.contains('single-view')) {
+      setSingle(null);
+    }
+  });
+
+  var initial = new URLSearchParams(location.search).get('view');
+  if (initial) setSingle(initial);
+})();
+</script>
+</body>
+</html>

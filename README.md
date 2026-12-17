@@ -55,6 +55,15 @@ flutter build apk --debug   # 产物 build/app/outputs/flutter-apk/app-debug.apk
 
 iOS：需 macOS + Xcode，`flutter build ios`（本仓库未在 Mac 上验证）。
 
+### 一键启动（本机模拟器）
+
+项目根目录下有两个 **`.bat`**，**双击即可运行**，每次都会自动同步最新代码 → 构建 → 安装 → 打开 App（改完代码再双击一次即可更新）：
+
+- `启动单机调试.bat`：确保 `bg_test` (5554) 已启动并部署最新代码
+- `启动双机联调.bat`：启动 `bg_test` + `bg_test2`（5556），两台都部署最新代码
+
+> 首次启动模拟器 + 首次构建较慢（约 1–3 分钟），之后只做增量构建。需要停止模拟器时运行 `.\.sdk\emu-stop.ps1`。
+
 ### 局域网联机
 
 1. 所有设备连**同一 Wi-Fi**。
@@ -86,6 +95,9 @@ flutter analyze                    # 静态检查（应无问题）
 
 | 脚本 | 作用 |
 |---|---|
+| `../启动单机调试.bat` | 根目录脚本：同步最新代码 → 构建 → 装到单台模拟器并启动（含起模拟器） |
+| `../启动双机联调.bat` | 根目录脚本：同步最新代码 → 构建 → 装到双模拟器、端口转发并启动（含起两台模拟器） |
+| `run-one.ps1` / `run-two.ps1` | 上面两个 `.bat` 实际执行的 PowerShell 脚本（由 `.bat` 自动调用） |
 | `env.ps1` | 注入 Flutter/Android SDK 环境变量（路径按本机调整） |
 | `update-app.ps1` | 镜像到 ASCII 路径 → build apk → 双模拟器 install -r |
 | `emu-two.ps1` / `emu-stop.ps1` | 起/停双模拟器（房主+客机） |

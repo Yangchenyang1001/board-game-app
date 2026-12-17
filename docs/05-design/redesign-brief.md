@@ -4,6 +4,7 @@
 > 当前 App 里所有角色头像、按钮、卡牌、图标均为**程序生成的临时占位**，不是正式美术。
 > 下表逐项列出「当前占位状态 → 问题 → 需要美术产出什么 → 规格/风格 → 优先级」，供美术对位重做。
 > 风格基准：**茶杯头 / 1930s rubber-hose 卡通**（粗墨线、饼切眼、橡胶管四肢、半调网点阴影、做旧纸张底、复古限色、弹跳动效）。仅参考风格，**不可复制官方资产**（版权）。
+> **更新（2026-12）：界面视觉基准改为 [ui-style-spec.md](ui-style-spec.md)（编辑海报风，v5 首页）；动效与贴图仍沿用本文的茶杯头口径。**
 
 ---
 
@@ -34,10 +35,10 @@
 | R-12 | 字体 | 字号/对比规范 | tiny=11、部分 9px | 太小、深底深字 | 字号/对比规范：body≥14、tiny≥12；浅底深字或深底浅字 | 建立 type scale + 对比检查 | P0 | cuphead_theme.dart `CupText.*` |
 | R-20 | 角色 | 36 运动员插画 | 程序矢量小怪物（`CharLook`+`_CharPainter`） | 占位、区分度靠颜色 | **36 张茶杯头风角色插画**（见 §2 清单），表情/姿态体现能力 | 透明 PNG 512×512，粗墨线+半调；另出 64×64 棋子小图 | P1 | character_avatar.dart |
 | R-21 | 角色 | 棋子/token | 头像圆标 | 占位 | 棋盘棋子立体小图（与插画同角色） | 64×64，带底座阴影 | P1 | character_avatar/ma_pages |
-| R-30 | 卡牌 | SD 卡框+宝石插画 | 纯色块+数字 chips | 占位、无卡面 | **3 级卡框**（L1/L2/L3 装饰递增）+5 色宝石+珍珠+万能+纯声望插画 | 卡面 300×420；费用/折扣/声望/王冠/能力区排版 | P1 | sd_pages.dart `_CardTile` |
+| R-30 | 卡牌 | SD 卡框+宝石插画 | 程序化占位贴图（`SdCardArt` 占位卡面 + `GemSprite` 费用/折扣宝石，E-07）+数字 chips | 占位、无正式卡面 | **3 级卡框**（L1/L2/L3 装饰递增）+5 色宝石+珍珠+万能+纯声望插画 | 卡面 300×420；费用/折扣/声望/王冠/能力区排版；真图放 `assets/art/sd/cards/<id>.png` 自动覆盖 | P1 | sd_pages.dart `_CardTile`、gem_sprite.dart |
 | R-31 | 卡牌 | SD 能力图标 | Material Icons | 风格不统一 | 5 个手绘能力图标：再动/百搭/拿筹码/拿特权/偷筹码 | 单色墨线小图标 48×48 | P1 | sd_pages.dart `_abilityIcon` |
 | R-32 | 卡牌 | 4 皇室卡插画 | 文字按钮 | 占位 | 4 张皇室卡面插画 | 同卡框规格 | P2 | sd_pages `_PendingPanel royal_pick` |
-| R-33 | 图标 | 筹码/特权卷/王冠/声望/奖牌 | emoji ♛/圆点/Material | 风格杂 | 手绘筹码(6 色)、特权卷、王冠、声望星、金银铜奖牌 | 统一墨线+半调 | P1 | widgets.dart `TokenChip`、计分板 |
+| R-33 | 图标 | 筹码/特权卷/王冠/声望/奖牌 | 筹码已改 `GemSprite` 程序化占位贴图（E-07）；特权卷/王冠/声望/奖牌仍 emoji ♛/圆点/Material | 风格杂 | 手绘筹码(6 色+黄金)、特权卷、王冠、声望星、金银铜奖牌 | 统一墨线+半调；筹码真图放 `assets/art/sd/gems/<color>.png` 自动覆盖 | P1 | widgets.dart `TokenChip`、gem_sprite.dart、计分板 |
 | R-40 | 按钮 | CartoonButton | 扁圆角+硬阴影 | 占位 | **橡胶管风按钮**：墨线+半调+按压形变+复古字 | 主/次/小 三态；按下 squash&stretch | P1 | widgets.dart `CartoonButton` |
 | R-41 | 组件 | StatusPill/SectionTitle/InkPanel | 扁色块 | 占位 | 统一手绘风组件（墨线牌匾/缎带标题/做旧面板） | 与按钮同语言 | P2 | widgets.dart |
 | R-42 | 图标 | 功能图标 | Material Icons+emoji 🏁⭐🪨➜🎲 | 风格杂 | 手绘功能图标集（规则/设置/退出/掷骰/终点/特殊格…） | 统一 48×48 墨线 | P2 | 各页 AppBar/图例 |
@@ -109,14 +110,20 @@
 ## 4. 占位符替换约定（给美术）
 
 - 所有占位资产在重做前统一加 **「占位 PLACEHOLDER」角标 + 资产编号**（R-xx / 角色 id / 卡 id），便于对位替换。
-- 建议目录：`assets/art/athletes/<id>.png`、`assets/art/athletes/token_<id>.png`、`assets/art/sd/card_<id>.png`、`assets/art/sd/royal_<id>.png`、`assets/art/icons/<name>.png`、`assets/fonts/`。
+- **统一目录（v1.3）**：美术贴图唯一根目录为 `project/app/assets/art/`，按类别分目录存储（`athletes/`、`sd/cards/`、`sd/gems/`、`icons/`、`backgrounds/`、`ui/`），每目录含 README 清单、根目录 `assets/art/README.md` 为总表，目录均在 `pubspec.yaml` 登记。**禁止**把美术贴图散落在 `docs/`、`mockups/` 或代码目录。界面贴图位一律用 `ArtSlot(assetId)`（`lib/ui/poster_ui.dart`）留占位，详见 `ui-style-spec.md` §6.1/§6.2。
+- 路径：`project/app/assets/art/athletes/<id>.png`、`project/app/assets/art/athletes/token_<id>.png`、`project/app/assets/art/sd/gems/<color>.png`、`project/app/assets/art/sd/cards/<cardId>.png`、`project/app/assets/art/backgrounds/<name>.png`、`project/app/assets/art/icons/<name>.png`、`project/app/assets/art/ui/<name>.png`、字体 `project/app/assets/fonts/`。
+  - `gems/<color>.png` 的 color 键 = `white/blue/green/red/black/gold/pearl`（对应 `Cup.gemColor`）。
+  - `cards/<cardId>.png` 的 cardId = `assets/rules/sd/cards.json` 的卡 id（67 张珠宝卡 + 4 张皇室卡 `Carte_1..Carte_4`，共用目录，不再使用 `royal_<id>.png`）。
+- 完整数量与分类口径见 [ui-redesign-inventory.md](ui-redesign-inventory.md)：贴图合计 **203 张**（另有字体 3 族、可选 9-slice 组件底图 9 张）。
 - 替换时按编号一一对应，不改逻辑代码（逻辑与美术分离：数据在 `assets/rules/`，美术在 `assets/art/`）。
+- **E-07 已落地占位贴图层**：`gem_sprite.dart` 的 `GemSprite`/`SdCardArt` 先尝试读上述 PNG（`Image.asset` + `errorBuilder`），读不到则回退**程序化矢量占位贴图**（切面宝石/占位卡面，带「占位」角标）。美术只需把真 PNG 丢进对应目录即自动覆盖，无需改代码。
 
 ## 5. 优先级汇总
 
 - **P0（可玩/可读底线）**：R-10/R-11/R-12 字体、R-50 对比、R-01/R-02/R-03 共用棋盘与玩家垫。
 - **P1（核心美术）**：R-20/R-21 角色、R-30/R-31/R-33 卡牌与图标、R-40 按钮、R-51。
 - **P2（润色）**：R-32/R-41/R-42/R-43/R-60/R-61。
+- 计数与动效面清单见 [ui-redesign-inventory.md](ui-redesign-inventory.md)：**203 张贴图、18 个动效处理面（12 主界面 + 6 浮层/反馈，其中 7 个核心对局/结算页）**。
 
 > 注：本清单未改动任何美术代码。若需要把现有占位换成带「占位」角标的灰模以便美术对位，另行确认后再做。
 
@@ -127,4 +134,18 @@
 
 - **D-01 竖向空撑**：SD/MA 信息面板（`_PlayerPanel`、日志 `InkPanel`）为上下堆叠的自适应区块，内容稀疏时留下大片空白、越往下翻越显得被「拉长」。根因是「堆叠自适应面板」这一占位结构本身，而非单点样式。**消除方式 = R-01/R-02 单一固定棋盘画布**：固定版面、信息收进玩家垫/侧栏，不再用一堆自动高度面板纵向堆叠。
 - **D-02 空日志占位盒**：日志为空时仍渲染一个空圆角盒，观感像坏掉的空白块。重设计时日志改为固定高度的侧栏/抽屉，空态给一句占位文案。
-- **D-03 占位标记缺失**：当前占位资产未加「占位 PLACEHOLDER」角标（§4 约定），美术对位替换时不易识别。待用户确认后统一加角标+编号。
+- **D-03 占位标记缺失**：当前占位资产未加「占位 PLACEHOLDER」角标（§4 约定），美术对位替换时不易识别。待用户确认后统一加角标+编号。**E-07 部分解决**：`GemSprite`/`SdCardArt` 程序化占位已带「占位」角标；角色头像/按钮/功能图标仍无角标。
+
+## 7. E-07 占位贴图层（SD 宝石/卡牌，已落地代码）
+
+> 用户反馈（m05356）：「宝石对决棋盘里的宝石都是字，换成占位符贴图，后面需要换成各色宝石；卡牌也只有字，后面各个卡片换成占位符贴图。」
+> 决定：引入**占位贴图层**——现在用程序化矢量贴图（非文字），将来直接放真 PNG 覆盖；代码工作委派子代理，lead 只规划+文案。
+
+- 新增 `project/app/lib/ui/gem_sprite.dart`：
+  - `GemSprite{color,size,badge}`：先 `Image.asset('assets/art/sd/gems/<color>.png')`，失败回退程序化切面宝石矢量（粗墨线+高光/暗切面；white 钻石切工、pearl 圆珠、gold 币/锭）；`badge` 加「占位」角标；`Semantics` 带中文宝石名。
+  - `SdCardArt{cardId,level,bonusColor,width,height}`：先 `Image.asset('assets/art/sd/cards/<cardId>.png')`，失败回退占位卡面（奶油底+居中大 GemSprite+level 标记+「占位」角标+墨边框）。
+- 替换点：`_TokenBoard` 宝石格文字→`GemSprite`；`TokenChip` 纯色圆→`GemSprite`+count 徽章；`_CardTile` 中部空白→`SdCardArt`、费用/折扣色块→`GemSprite`+数字；`_showCard` 加卡面预览。
+- 资产覆盖：pubspec 声明 `assets/art/sd/gems/`、`assets/art/sd/cards/`（各含 README 占位清单）；美术丢真 PNG 即覆盖，**不改代码**。
+- 边界：仅 UI 渲染；规则/网络/协议/payload/MA 不动；功能性数字（count/声望/王冠/费用值）保留为文字徽章。
+- 状态：代码委派子代理编写，**未跑测试/模拟器**；待验证项见 review-impl.md「待验证项（E-07）」。
+
