@@ -40,7 +40,7 @@ class Cup {
     'blue': '蓝宝石',
     'green': '祖母绿',
     'red': '红宝石',
-    'black': '玛瑙',
+    'black': '黑宝石',
     'gold': '黄金',
     'pearl': '珍珠',
   };
@@ -49,7 +49,11 @@ class Cup {
 /// 粗墨线 + 硬投影面板装饰。
 /// 面板填充统一保证「浅底」：把传入色（常为低透明度点缀色）叠到奶油纸上，
 /// 若仍偏深则再提亮，确保深色墨线文字可读（修复深底深字看不清）。
-BoxDecoration inkPanel({Color color = Cup.cream, double radius = 18, double border = 3, bool shadow = true}) {
+BoxDecoration inkPanel(
+    {Color color = Cup.cream,
+    double radius = 18,
+    double border = 3,
+    bool shadow = true}) {
   var fill = Color.alphaBlend(color, Cup.cream);
   if (fill.computeLuminance() < 0.62) {
     fill = Color.alphaBlend(fill.withValues(alpha: 0.22), Cup.cream);
@@ -65,14 +69,18 @@ BoxDecoration inkPanel({Color color = Cup.cream, double radius = 18, double bord
 }
 
 /// 依据底色亮度选可读前景色：浅底用墨黑，深底用奶油白。
-Color readableOn(Color bg) => bg.computeLuminance() > 0.55 ? Cup.ink : Cup.cream;
+Color readableOn(Color bg) =>
+    bg.computeLuminance() > 0.55 ? Cup.ink : Cup.cream;
 
 /// 圆胖墨线按钮装饰。
-BoxDecoration inkPill({Color color = Cup.mustard, double radius = 30}) => BoxDecoration(
+BoxDecoration inkPill({Color color = Cup.mustard, double radius = 30}) =>
+    BoxDecoration(
       color: color,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(color: Cup.ink, width: 3),
-      boxShadow: const [BoxShadow(color: Cup.ink, offset: Offset(3, 4), blurRadius: 0)],
+      boxShadow: const [
+        BoxShadow(color: Cup.ink, offset: Offset(3, 4), blurRadius: 0)
+      ],
     );
 
 class CupText {
@@ -118,10 +126,20 @@ class CupText {
     color: Cup.brown,
     letterSpacing: 1.1,
   );
-  static const head = TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Cup.ink);
-  static const body = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Cup.inkSoft, height: 1.35);
-  static const label = TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Cup.ink, letterSpacing: 0.6);
-  static const tiny = TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Cup.inkSoft);
+  static const head =
+      TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Cup.ink);
+  static const body = TextStyle(
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+      color: Cup.inkSoft,
+      height: 1.35);
+  static const label = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w800,
+      color: Cup.ink,
+      letterSpacing: 0.6);
+  static const tiny =
+      TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Cup.inkSoft);
 }
 
 ThemeData cupheadTheme() {
@@ -160,7 +178,9 @@ ThemeData cupheadTheme() {
       backgroundColor: Cup.ink,
       contentTextStyle: CupText.body.copyWith(color: Cup.cream),
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Cup.ink, width: 2)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Cup.ink, width: 2)),
     ),
   );
 }

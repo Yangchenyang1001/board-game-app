@@ -186,6 +186,36 @@ void main() {
     ok(io_snapshots(h).isNotEmpty, 'persisted');
   });
 
+  t('SD-10：use_privilege 后双方收到的棋盘立即移除被拿走的筹码', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('a');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    final sd = h.host.session as SdSessionState;
+    sd.turnSeat = 0;
+    sd.turnStep = 'optional_privilege';
+    sd.boards[0].privileges = 2;
+    final pos = sd.market.board.indexWhere((t) => t == TokenColor.red);
+    ok(pos >= 0, 'board has red token');
+    final redBefore = sd.market.board.where((t) => t == TokenColor.red).length;
+    h.hostAct('use_privilege', {'colors': ['red']}, 3);
+    final after = h.host.session as SdSessionState;
+    eq(after.turnStep, 'optional_refill', 'step advanced');
+    eq(after.market.board.where((t) => t == TokenColor.red).length, redBefore - 1,
+        'host board lost one red token');
+    final view = c.state!;
+    eq(view['turn_step'], 'optional_refill', 'guest got fresh turn step');
+    final guestBoard = ((view['market'] as Map)['board'] as List).cast<Object?>();
+    eq(guestBoard.where((t) => t == 'red').length, redBefore - 1,
+        'guest board lost the same red token');
+    final hostViewBoard = ((after.viewFor(1)['market'] as Map)['board'] as List)
+        .cast<Object?>();
+    eq(guestBoard, hostViewBoard, 'guest board matches host masked view');
+  });
+
   t('heartbeat timeout → pause; rejoin → full + epoch; resume', () {
     final h = Harness(assets);
     h.createRoom('splendor_duel');
@@ -412,6 +442,72 @@ void main() {
     eq((c.lobby?['resume'] as Map?)?['available'], 2, 'available count');
     h.host.setResumeHint(null);
     ok(c.lobby?['resume'] == null, 'hint cleared');
+  });
+
+  t('profile: join carries avatar/color and set_profile updates lobby', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('客人', avatarId: 'hare', colorId: 'sapphire');
+    final g = h.host.room!.players.firstWhere((p) => !p.isHost);
+    eq(g.nickname, '客人');
+    eq(g.avatarId, 'hare');
+    eq(g.colorId, 'sapphire');
+    final lobbyPlayers = (c.lobby!['players'] as List).cast<Map>();
+    eq(lobbyPlayers[1]['avatar_id'], 'hare');
+    eq(lobbyPlayers[1]['color_id'], 'sapphire');
+
+    c.setProfile(nick: '客人', avatarId: 'egg', colorId: 'teal');
+    eq(g.nickname, '客人', 'self nickname must not be suffixed');
+    eq(g.avatarId, 'egg');
+    eq(g.colorId, 'teal');
+    eq(((c.lobby!['players'] as List)[1] as Map)['avatar_id'], 'egg');
+
+    c.setProfile(nick: '房主', avatarId: 'banana', colorId: 'gold');
+    final host = h.host.room!.players.first;
+    eq(host.nickname, '房主', 'host nickname untouched');
+    ok(g.nickname != '房主', 'collision renamed');
+    ok(g.nickname.startsWith('房主'), 'collision keeps readable base');
+    eq(g.avatarId, 'banana');
+    eq(g.colorId, 'gold');
+  });
+
+  t('profile: old player json falls back to defaults', () {
+    final p = Player.fromJson({'player_id': 'p1', 'nickname': '旧玩家', 'join_token': 't1', 'seat': 0});
+    eq(p.avatarId, kDefaultAvatarId);
+    eq(p.colorId, kDefaultColorId);
+    final j = p.toJson();
+    ok(j.containsKey('avatar_id') && j.containsKey('color_id'), 'new fields persisted');
+    final np = Player.fromJson({'player_id': 'p2', 'nickname': 'x', 'join_token': 't2', 'seat': 1, 'avatar_id': 'hare', 'color_id': 'teal'});
+    eq(np.avatarId, 'hare');
+    eq(np.colorId, 'teal');
+  });
+
+  t('takeEvents drains queue once and keeps server_seq', () {
+    final h = Harness(assets);
+    h.createRoom('splendor_duel');
+    final c = h.client('c1');
+    c.join('客人');
+    h.hostAct(CMsg.ready, {'ready': true}, 1);
+    c.ready(true);
+    h.hostAct(CMsg.start, {}, 2);
+    eq(c.takeEvents().length, 0, 'start cleared queue');
+    var seq = 100;
+    toMandatory(h, c, () => seq++);
+    final sd = h.host.session as SdSessionState;
+    final seat = sd.turnSeat;
+    final pos = sd.market.board.indexWhere((x) => x != null && x != TokenColor.gold);
+    ok(pos >= 0, 'gem available');
+    final s0 = h.host.room!.serverSeq;
+    act(h, c, seat, 'take_tokens', {'positions': [pos]}, seq++);
+    eq(h.host.room!.serverSeq, s0 + 1, 'action advanced');
+    eq(c.lastServerSeq, s0 + 1, 'client seq synced');
+    final evs = c.takeEvents();
+    ok(evs.isNotEmpty, 'events delivered');
+    ok(evs.every((e) => e['server_seq'] == s0 + 1), 'events tagged with server_seq');
+    ok(evs.any((e) => e['kind'] == 'take'), 'take event present');
+    eq(c.eventQueue.length, 0, 'queue drained');
+    eq(c.takeEvents().length, 0, 'second drain empty');
   });
 
   print('SESSION TESTS: pass=$_pass fail=$_fail');

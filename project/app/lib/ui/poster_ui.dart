@@ -9,6 +9,8 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../sfx/sfx.dart';
+import '../state/app_store.dart';
 import '../theme/poster_theme.dart';
 import 'poster_icons.dart';
 
@@ -36,11 +38,31 @@ void posterToast(BuildContext context, String message, {bool error = false}) {
       backgroundColor: error ? Poster.accent : Poster.ink,
       behavior: SnackBarBehavior.floating,
       elevation: 0,
-      margin: const EdgeInsets.fromLTRB(Poster.pagePadding, 0, Poster.pagePadding, 96),
+      margin: const EdgeInsets.fromLTRB(
+          Poster.pagePadding, 0, Poster.pagePadding, 96),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       duration: const Duration(seconds: 2),
     ),
   );
+}
+
+/// 带声音反馈的静音切换：静音前先播一声，开启时立即提示。
+Future<void> setMutedWithFeedback(
+    BuildContext context, AppStore store, bool muted) async {
+  if (store.muted == muted) return;
+  if (muted) {
+    // 先发起点击音（此时仍未静音），随后立即更新按钮与提示，不等原生播放结束。
+    final feedback = store.sfx.play(SfxKind.tap);
+    await store.setMuted(true);
+    if (!context.mounted) return;
+    posterToast(context, '已静音');
+    await feedback;
+  } else {
+    await store.setMuted(false);
+    if (!context.mounted) return;
+    posterToast(context, '声音已开启');
+    await store.sfx.play(SfxKind.join);
+  }
 }
 
 /// 橙底 + 竖条纹 + 纸颗粒（所有海报风页面的公共背景）。
@@ -71,7 +93,8 @@ class PosterPageScaffold extends StatelessWidget {
     this.dockPanel,
     this.leading,
     this.backgroundAsset,
-    this.padding = const EdgeInsets.fromLTRB(Poster.pagePadding, 12, Poster.pagePadding, 12),
+    this.padding = const EdgeInsets.fromLTRB(
+        Poster.pagePadding, 12, Poster.pagePadding, 12),
   });
 
   final String title;
@@ -91,7 +114,8 @@ class PosterPageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final dockHeight = dockPanel != null ? media.padding.bottom + Poster.dockHeight : 0.0;
+    final dockHeight =
+        dockPanel != null ? media.padding.bottom + Poster.dockHeight : 0.0;
     return Scaffold(
       backgroundColor: Poster.orange,
       body: Stack(
@@ -123,7 +147,8 @@ class PosterPageScaffold extends StatelessWidget {
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(Poster.pagePadding, 14, Poster.pagePadding, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                        Poster.pagePadding, 14, Poster.pagePadding, 0),
                     child: PosterTopBar(
                       title: title,
                       showBack: showBack,
@@ -134,7 +159,8 @@ class PosterPageScaffold extends StatelessWidget {
                   ),
                   Expanded(
                     child: Padding(
-                      padding: padding.copyWith(bottom: padding.bottom + dockHeight),
+                      padding:
+                          padding.copyWith(bottom: padding.bottom + dockHeight),
                       child: body,
                     ),
                   ),
@@ -242,7 +268,10 @@ class PosterIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onTap != null;
     final isInk = background == Poster.ink;
-    final glyph = PosterIcon(icon: icon, size: iconSize, color: enabled ? foreground : Poster.ink.withValues(alpha: 0.4));
+    final glyph = PosterIcon(
+        icon: icon,
+        size: iconSize,
+        color: enabled ? foreground : Poster.ink.withValues(alpha: 0.4));
     final BoxDecoration deco;
     if (!glossy) {
       deco = BoxDecoration(
@@ -258,7 +287,11 @@ class PosterIconButton extends StatelessWidget {
             ? const LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Poster.glossMiniTop, Poster.glossMiniMid, Poster.glossMiniDeep],
+                colors: [
+                  Poster.glossMiniTop,
+                  Poster.glossMiniMid,
+                  Poster.glossMiniDeep
+                ],
                 stops: [0, 0.48, 1],
               )
             : null,
@@ -266,7 +299,10 @@ class PosterIconButton extends StatelessWidget {
         border: Border.all(color: Poster.ink, width: Poster.border),
         boxShadow: enabled
             ? const [
-                BoxShadow(color: Poster.ink, offset: Offset(2.5, 3), spreadRadius: 1.5),
+                BoxShadow(
+                    color: Poster.ink,
+                    offset: Offset(2.5, 3),
+                    spreadRadius: 1.5),
                 BoxShadow(color: Poster.cream, spreadRadius: 1.5),
               ]
             : null,
@@ -290,7 +326,10 @@ class PosterIconButton extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Poster.cream.withValues(alpha: 0.42), Poster.cream.withValues(alpha: 0)],
+                      colors: [
+                        Poster.cream.withValues(alpha: 0.42),
+                        Poster.cream.withValues(alpha: 0)
+                      ],
                     ),
                   ),
                 ),
@@ -381,7 +420,8 @@ class PosterGlossButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = enabled && onTap != null;
     final fg = on ? foreground : Poster.ink.withValues(alpha: 0.4);
-    final ic = on ? (iconColor ?? foreground) : Poster.ink.withValues(alpha: 0.4);
+    final ic =
+        on ? (iconColor ?? foreground) : Poster.ink.withValues(alpha: 0.4);
     final isInk = background == Poster.ink;
     final isYellow = background == Poster.yellow;
     final isCream = background == Poster.cream;
@@ -403,8 +443,16 @@ class PosterGlossButton extends StatelessWidget {
           end: Alignment.bottomCenter,
           stops: const [0, 0.46, 1],
           colors: mini
-              ? const [Poster.glossMiniTop, Poster.glossMiniMid, Poster.glossMiniDeep]
-              : const [Poster.glossInkTop, Poster.glossInkMid, Poster.glossInkDeep],
+              ? const [
+                  Poster.glossMiniTop,
+                  Poster.glossMiniMid,
+                  Poster.glossMiniDeep
+                ]
+              : const [
+                  Poster.glossInkTop,
+                  Poster.glossInkMid,
+                  Poster.glossInkDeep
+                ],
         ),
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: Poster.ink, width: Poster.border),
@@ -577,7 +625,8 @@ class PosterGlossButton extends StatelessWidget {
       button: true,
       label: label,
       enabled: on,
-      child: _Pressable(onTap: on ? onTap : null, scale: mini ? 0.95 : 0.96, child: box),
+      child: _Pressable(
+          onTap: on ? onTap : null, scale: mini ? 0.95 : 0.96, child: box),
     );
   }
 }
@@ -833,7 +882,8 @@ class PosterSection extends StatelessWidget {
                 ),
               ),
           ],
-          if (trailing != null) Padding(padding: const EdgeInsets.only(left: 8), child: trailing!),
+          if (trailing != null)
+            Padding(padding: const EdgeInsets.only(left: 8), child: trailing!),
         ],
       ),
     );
@@ -871,7 +921,8 @@ class PosterPill extends StatelessWidget {
             Container(
               width: 6,
               height: 6,
-              decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+              decoration:
+                  BoxDecoration(color: dotColor, shape: BoxShape.circle),
             ),
           if (icon != null) PosterIcon(icon: icon, size: 12, color: foreground),
           if (hasLead) const SizedBox(width: 3),
@@ -944,11 +995,14 @@ class PosterInput extends StatelessWidget {
             ? null
             : Padding(
                 padding: const EdgeInsets.only(left: 10, right: 4),
-                child: PosterIcon(icon: prefixIcon, size: 18, color: Poster.ink),
+                child:
+                    PosterIcon(icon: prefixIcon, size: 18, color: Poster.ink),
               ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 20),
+        prefixIconConstraints:
+            const BoxConstraints(minWidth: 30, minHeight: 20),
         counterText: '',
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
         border: _border(Poster.ink, Poster.border),
         enabledBorder: _border(Poster.ink, Poster.border),
         focusedBorder: _border(Poster.accent, Poster.border),
@@ -960,7 +1014,8 @@ class PosterInput extends StatelessWidget {
 
 /// 海报风开关（54×30，黄轨 + 墨钮），用于设置页等。
 class PosterSwitch extends StatelessWidget {
-  const PosterSwitch({super.key, required this.value, required this.onChanged, this.label});
+  const PosterSwitch(
+      {super.key, required this.value, required this.onChanged, this.label});
 
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -1046,10 +1101,14 @@ class ArtSlot extends StatelessWidget {
   final Widget? fallback;
   final BoxFit fit;
 
-  String get _path => assetId.endsWith('.png') ? 'assets/art/$assetId' : 'assets/art/$assetId.png';
+  String get _path => assetId.endsWith('.png')
+      ? 'assets/art/$assetId'
+      : 'assets/art/$assetId.png';
 
   String get _shortLabel {
-    final clean = assetId.endsWith('.png') ? assetId.substring(0, assetId.length - 4) : assetId;
+    final clean = assetId.endsWith('.png')
+        ? assetId.substring(0, assetId.length - 4)
+        : assetId;
     final idx = clean.lastIndexOf('/');
     return idx == -1 ? clean : clean.substring(idx + 1);
   }
@@ -1074,7 +1133,9 @@ class ArtSlot extends StatelessWidget {
       fit: fit,
       errorBuilder: (_, __, ___) => placeholder,
     );
-    image = circle ? ClipOval(child: image) : ClipRRect(borderRadius: BorderRadius.circular(radius), child: image);
+    image = circle
+        ? ClipOval(child: image)
+        : ClipRRect(borderRadius: BorderRadius.circular(radius), child: image);
     return Semantics(
       image: true,
       label: label ?? assetId.replaceAll('/', ' '),
@@ -1106,7 +1167,8 @@ class _ArtPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final badge = Container(
       padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
-      decoration: BoxDecoration(color: Poster.ink, borderRadius: BorderRadius.circular(3)),
+      decoration: BoxDecoration(
+          color: Poster.ink, borderRadius: BorderRadius.circular(3)),
       child: const Text(
         '占位',
         style: TextStyle(
@@ -1124,7 +1186,10 @@ class _ArtPlaceholder extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null)
-                PosterIcon(icon: icon, size: (width < height ? width : height) * 0.36, color: Poster.ink.withValues(alpha: 0.5)),
+                PosterIcon(
+                    icon: icon,
+                    size: (width < height ? width : height) * 0.36,
+                    color: Poster.ink.withValues(alpha: 0.5)),
               if ((width < height ? width : height) >= 40)
                 Padding(
                   padding: const EdgeInsets.only(top: 2, left: 3, right: 3),
@@ -1132,7 +1197,8 @@ class _ArtPlaceholder extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: PosterText.stubNo.copyWith(fontSize: 8, color: Poster.cap, letterSpacing: 0.2),
+                    style: PosterText.stubNo.copyWith(
+                        fontSize: 8, color: Poster.cap, letterSpacing: 0.2),
                   ),
                 ),
             ],
@@ -1144,13 +1210,17 @@ class _ArtPlaceholder extends StatelessWidget {
         children: [
           Positioned.fill(
             child: ClipRRect(
-              borderRadius: circle ? BorderRadius.circular(width / 2) : BorderRadius.circular(radius),
+              borderRadius: circle
+                  ? BorderRadius.circular(width / 2)
+                  : BorderRadius.circular(radius),
               child: CustomPaint(
                 foregroundPainter: _HatchPainter(),
                 child: Container(
                   decoration: BoxDecoration(
                     color: Poster.cream,
-                    borderRadius: circle ? BorderRadius.circular(width / 2) : BorderRadius.circular(radius),
+                    borderRadius: circle
+                        ? BorderRadius.circular(width / 2)
+                        : BorderRadius.circular(radius),
                     border: Border.all(color: Poster.ink, width: 2),
                   ),
                   alignment: Alignment.center,
@@ -1160,7 +1230,8 @@ class _ArtPlaceholder extends StatelessWidget {
             ),
           ),
           if (circle)
-            Positioned(left: 0, right: 0, bottom: 2, child: Center(child: badge))
+            Positioned(
+                left: 0, right: 0, bottom: 2, child: Center(child: badge))
           else
             Positioned(right: 0, top: 0, child: badge),
         ],
@@ -1219,7 +1290,11 @@ class PosterDock extends StatelessWidget {
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
                                 stops: [0, 0.45, 1],
-                                colors: [Poster.glossYellowLight, Poster.yellow, Poster.yellowDeep],
+                                colors: [
+                                  Poster.glossYellowLight,
+                                  Poster.yellow,
+                                  Poster.yellowDeep
+                                ],
                               )
                             : null,
                         color: active == tab ? null : Colors.transparent,
@@ -1234,16 +1309,25 @@ class PosterDock extends StatelessWidget {
                               right: 2,
                               top: 0,
                               height: 2,
-                              child: Container(color: Colors.white.withValues(alpha: 0.5)),
+                              child: Container(
+                                  color: Colors.white.withValues(alpha: 0.5)),
                             ),
                           Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              PosterIcon(icon: icon, size: 21, color: active == tab ? Poster.ink : Poster.cream),
+                              PosterIcon(
+                                  icon: icon,
+                                  size: 21,
+                                  color: active == tab
+                                      ? Poster.ink
+                                      : Poster.cream),
                               const SizedBox(height: 2),
                               Text(
                                 label,
-                                style: PosterText.dock.copyWith(color: active == tab ? Poster.ink : Poster.cream),
+                                style: PosterText.dock.copyWith(
+                                    color: active == tab
+                                        ? Poster.ink
+                                        : Poster.cream),
                               ),
                             ],
                           ),
@@ -1328,7 +1412,8 @@ class _HatchPainter extends CustomPainter {
       ..color = Poster.ink.withValues(alpha: 0.08)
       ..strokeWidth = 1;
     for (var x = -size.height; x < size.width; x += 7) {
-      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), paint);
+      canvas.drawLine(
+          Offset(x, size.height), Offset(x + size.height, 0), paint);
     }
   }
 

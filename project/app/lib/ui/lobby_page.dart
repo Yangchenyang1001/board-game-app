@@ -7,9 +7,11 @@ import '../config.dart';
 import '../state/app_store.dart';
 import '../state/match_history.dart';
 import '../theme/poster_theme.dart';
+import 'character_avatar.dart';
 import 'game_shell.dart';
 import 'poster_icons.dart';
 import 'poster_ui.dart';
+import 'profile_options.dart';
 
 class LobbyPage extends StatelessWidget {
   const LobbyPage({super.key});
@@ -136,6 +138,8 @@ class LobbyPage extends StatelessWidget {
                 isHost: p['is_host'] == true,
                 ready: p['ready'] == true,
                 online: (p['conn'] as String?) != 'offline',
+                avatarId: (p['avatar_id'] as String?) ?? kProfileDefaultAvatar,
+                colorId: (p['color_id'] as String?) ?? kProfileDefaultColor,
               ),
             ),
           const SizedBox(height: 8),
@@ -344,11 +348,20 @@ class _LobbyResumeCard extends StatelessWidget {
 }
 
 class _PlayerCard extends StatelessWidget {
-  const _PlayerCard({required this.nick, required this.isHost, required this.ready, required this.online});
+  const _PlayerCard({
+    required this.nick,
+    required this.isHost,
+    required this.ready,
+    required this.online,
+    this.avatarId = kProfileDefaultAvatar,
+    this.colorId = kProfileDefaultColor,
+  });
   final String nick;
   final bool isHost;
   final bool ready;
   final bool online;
+  final String avatarId;
+  final String colorId;
 
   @override
   Widget build(BuildContext context) {
@@ -372,18 +385,13 @@ class _PlayerCard extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(2.5),
-                  decoration: PosterDecoration.panel(
-                    radius: 999,
-                    shadow: Poster.shadowSticker,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: profileColor(colorId),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Poster.ink, width: 2.4),
                   ),
-                  child: const ArtSlot(
-                    assetId: 'ui/avatar_player',
-                    size: 44,
-                    circle: true,
-                    label: '玩家头像',
-                    icon: Icons.person_outline,
-                  ),
+                  child: CharacterAvatar(id: avatarId, size: 42),
                 ),
                 if (isHost)
                   const Positioned(

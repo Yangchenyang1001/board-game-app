@@ -1164,8 +1164,8 @@ class MaEngine {
   void _duel(MaSessionState s, List<GameEvent> ev, String dl, String target) {
     final rd = s.rng.die();
     final rt = s.rng.die();
-    _emit(ev, 'dice', {'athlete': dl, 'value': rd, 'duel': true});
-    _emit(ev, 'dice', {'athlete': target, 'value': rt, 'duel': true});
+    _emit(ev, 'dice', {'seat': s.seatOf(dl), 'athlete': dl, 'value': rd, 'duel': true});
+    _emit(ev, 'dice', {'seat': s.seatOf(target), 'athlete': target, 'value': rt, 'duel': true});
     final winner = rd >= rt ? dl : target; // 平局决斗者胜
     moveRacer(s, ev, winner, defs.athlete('duelist').pInt('spaces'));
     powerHappened(s, ev, dl);

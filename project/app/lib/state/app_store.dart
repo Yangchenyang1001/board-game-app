@@ -18,6 +18,7 @@ import '../net/snapshot_store.dart';
 import '../net/ws_client.dart';
 import '../net/ws_host.dart';
 import '../sfx/sfx.dart';
+import 'event_feed.dart';
 import 'match_history.dart';
 import 'snapshot_patch.dart';
 import 'package:rules_core/rules_core.dart';
@@ -55,6 +56,13 @@ class AppStore extends ChangeNotifier {
   String? loadError;
   late String nick = _prefs.getString('nick') ?? '玩家${DateTime.now().millisecondsSinceEpoch % 1000}';
   late bool muted = _prefs.getBool('muted') ?? false;
+  late String avatarId = _prefs.getString('avatar_id') ?? kDefaultAvatarId;
+  late String colorId = _prefs.getString('color_id') ?? kDefaultColorId;
+
+  // ---- 对局反馈（由引擎事件翻译，供日志条/提示/音效使用） ----
+  final List<EventFeedEntry> eventFeed = [];
+  int feedTick = 0;
+  String? _feedMatchKey;
 
   // ---- 稳定身份 / 历史档案 ----
   String uid = '';
@@ -258,12 +266,27 @@ class AppStore extends ChangeNotifier {
 
   // ---- 设置 ----
   Future<void> setNick(String n) async {
-    final v = n.trim().isEmpty ? nick : n.trim();
-    nick = v.length > AppConfig.nicknameMaxChars
-        ? v.substring(0, AppConfig.nicknameMaxChars)
-        : v;
-    await _prefs.setString('nick', nick);
-    if (inRoom) active?.sendAction('set_nick', {'nick': nick});
+    await setProfile(nick: n);
+  }
+
+  /// 保存玩家档案：昵称、头像、配色。身份 uid 不变，仅展示信息变化。
+  Future<void> setProfile({String? nick, String? avatarId, String? colorId}) async {
+    if (nick != null) {
+      final v = nick.trim().isEmpty ? this.nick : nick.trim();
+      this.nick = v.length > AppConfig.nicknameMaxChars ? v.substring(0, AppConfig.nicknameMaxChars) : v;
+    }
+    if (avatarId != null && avatarId.trim().isNotEmpty) this.avatarId = avatarId.trim();
+    if (colorId != null && colorId.trim().isNotEmpty) this.colorId = colorId.trim();
+    await _prefs.setString('nick', this.nick);
+    await _prefs.setString('avatar_id', this.avatarId);
+    await _prefs.setString('color_id', this.colorId);
+    if (inRoom) {
+      active?.sendAction('set_profile', {
+        'nick': this.nick,
+        'avatar_id': this.avatarId,
+        'color_id': this.colorId,
+      });
+    }
     notifyListeners();
   }
 
@@ -318,7 +341,9 @@ class AppStore extends ChangeNotifier {
           gameId: gameId,
           wsPort: port,
           connId: 'host',
-          hostUid: uid);
+          hostUid: uid,
+          hostAvatarId: avatarId,
+          hostColorId: colorId);
       hostClient!.playerId = h.room!.host.playerId;
       hostClient!.joinToken = h.room!.host.joinToken;
       hostClient!.gameId = gameId;
@@ -395,7 +420,7 @@ class AppStore extends ChangeNotifier {
         c.joinToken = token;
         c.rejoin();
       } else {
-        c.join(nick);
+        c.join(nick, avatarId: avatarId, colorId: colorId);
       }
       connecting = false;
       _lastAckMs = DateTime.now().millisecondsSinceEpoch;
@@ -446,7 +471,7 @@ class AppStore extends ChangeNotifier {
           c.joinToken = token;
           c.rejoin();
         } else {
-          c.join(nick);
+          c.join(nick, avatarId: avatarId, colorId: colorId);
         }
         t.cancel();
         connecting = false;
@@ -495,7 +520,7 @@ class AppStore extends ChangeNotifier {
           _badTokenRecovering = true;
           c.joinToken = null;
           _clearJoinToken();
-          c.join(nick);
+          c.join(nick, avatarId: avatarId, colorId: colorId);
           return;
         }
         // 重加入后仍失效 → 房间已不可用，停止并提示一次，避免刷屏循环。
@@ -565,6 +590,7 @@ class AppStore extends ChangeNotifier {
       notifyListeners();
     };
     c.onState = () {
+      _consumeEvents(c);
       if (!local) {
         final lb = c.lobby;
         final st = (lb?['state'] as String?) ?? '';
@@ -605,7 +631,7 @@ class AppStore extends ChangeNotifier {
     };
     c.onGameOver = (r) {
       gameOverResult = Map<String, Object?>.from(r);
-      sfx.play(SfxKind.win);
+      _consumeEvents(c);
       final mid = (c.lobby?['match_id'] as String?) ?? '';
       final h = history;
       if (mid.isNotEmpty && h != null) {
@@ -632,6 +658,28 @@ class AppStore extends ChangeNotifier {
       toast('房间已解散');
       await leaveRoom();
     };
+  }
+
+  /// 消费客户端事件队列：翻译成玩家可读日志并触发音效。
+  /// 事件在 ClientSession 的 state 更新时入队，所以每场比赛的事件只在这里取走一次。
+  void _consumeEvents(ClientSession c) {
+    final mid = (c.lobby?['match_id'] as String?) ?? '';
+    if (_feedMatchKey != mid) {
+      _feedMatchKey = mid;
+      eventFeed.clear();
+      feedTick++;
+    }
+    final events = c.takeEvents();
+    if (events.isEmpty) return;
+    final entries = translateGameEvents(events: events, players: players, assets: assets);
+    if (entries.isEmpty) return;
+    eventFeed.addAll(entries);
+    if (eventFeed.length > 80) eventFeed.removeRange(0, eventFeed.length - 80);
+    feedTick++;
+    for (final e in entries) {
+      final s = e.sound;
+      if (s != null) sfx.play(s);
+    }
   }
 
   String? _guestRecordedKey;
@@ -1325,6 +1373,9 @@ class AppStore extends ChangeNotifier {
     _resumeSawLobbyHintId = null;
     resumeNotice = null;
     _guestRecordedKey = null;
+    eventFeed.clear();
+    _feedMatchKey = null;
+    feedTick++;
     _clearJoinToken();
     if (!silent) {
       unawaited(_refreshHistoryState());

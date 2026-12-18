@@ -200,19 +200,72 @@ void main() {
     ok(!me0(s).reserved.contains('c1'));
   });
 
-  t('ability: extra_turn keeps seat', () {
+  t('ability: extra_turn keeps seat and marks the whole extra turn', () {
     final e = SdEngine(mkDefs([card('c1', ability: SdAbility.extraTurn)]));
-    var s = sd(rows: [['c1'], [], []]);
+    final b = List<TokenColor?>.filled(25, null);
+    b[0] = TokenColor.red;
+    b[1] = TokenColor.red;
+    var s = sd(boardTokens: b, rows: [['c1'], [], []]);
     s = act(e, s, 'buy', {'card_id': 'c1', 'from': 'row', 'payment': {}});
     eq(s.turnSeat, 0, 'extra turn same seat');
+    eq(s.turnStep, 'optional_privilege', 'extra turn step');
+    eq(s.extraTurnActive, true, 'extra turn badge active');
+    s = act(e, s, 'skip_privilege');
+    s = act(e, s, 'skip_refill');
+    s = act(e, s, 'take_tokens', {'positions': [0, 1]});
+    eq(s.turnSeat, 1, 'extra turn ended');
+    eq(s.extraTurnActive, false, 'badge off after extra turn');
   });
-  t('ability: gain_token same color', () {
+  t('state: old snapshot without extra_turn_active defaults false', () {
+    final j = sd().toJson()..remove('extra_turn_active');
+    final restored = SdSessionState.fromJson(j);
+    eq(restored.extraTurnActive, false, 'legacy snapshot');
+  });
+  t('ability: gain_token lets player choose same-color board position', () {
     final e = SdEngine(mkDefs([card('c1', bonus: TokenColor.blue, bonusCount: 1, ability: SdAbility.gainToken)]));
     final b = List<TokenColor?>.filled(25, null);
     b[3] = TokenColor.blue;
+    b[7] = TokenColor.blue;
     var s = sd(boardTokens: b, rows: [['c1'], [], []]);
     s = act(e, s, 'buy', {'card_id': 'c1', 'from': 'row', 'payment': {}});
+    eq(s.pending?.type, 'gain_token_pick', 'ability pending');
+    eq(s.market.board[3], TokenColor.blue, 'board not moved before choice');
+    eq(s.market.board[7], TokenColor.blue, 'board not moved before choice');
+    eq(me0(s).tokenCount(TokenColor.blue), 0, 'not gained before choice');
+    throwsIllegal(() => e.applyAction(s, 0, 'gain_token_pick', {'pos': 8}), 'E_ILLEGAL');
+    s = act(e, s, 'gain_token_pick', {'pos': 7});
+    eq(s.market.board[7], null, 'chosen position emptied');
+    eq(s.market.board[3], TokenColor.blue, 'other same-color token stays');
     eq(me0(s).tokenCount(TokenColor.blue), 1, 'gained blue');
+    eq(s.pending, null, 'pending cleared');
+    eq(s.turnSeat, 1, 'turn passed after end check');
+    eq(s.turnStep, 'optional_privilege', 'next turn ready');
+  });
+  t('ability: gain_token does nothing when no same-color token on board', () {
+    final e = SdEngine(mkDefs([card('c1', bonus: TokenColor.blue, bonusCount: 1, ability: SdAbility.gainToken)]));
+    var s = sd(rows: [['c1'], [], []]);
+    s = act(e, s, 'buy', {'card_id': 'c1', 'from': 'row', 'payment': {}});
+    eq(s.pending, null, 'no pending without board token');
+    eq(me0(s).tokenCount(TokenColor.blue), 0, 'no token gained');
+    eq(s.turnSeat, 1, 'turn passed');
+  });
+  t('ability: gain_token pending is not overwritten by crown threshold', () {
+    final e = SdEngine(mkDefs([
+      card('prior', crowns: 2),
+      card('c1', crowns: 1, bonus: TokenColor.blue, bonusCount: 1, ability: SdAbility.gainToken),
+    ], royals: [const RoyalDef(id: 'r1', prestige: 3, ability: SdAbility.none, abilityTextEn: '', abilityTextZh: '', verified: true)]));
+    final b = List<TokenColor?>.filled(25, null);
+    b[3] = TokenColor.blue;
+    var s = sd(boardTokens: b, rows: [['c1'], [], []], me: board(cards: ['prior']), prevCrowns: 2, royalAvailable: ['r1']);
+    s = act(e, s, 'buy', {'card_id': 'c1', 'from': 'row', 'payment': {}});
+    eq(s.pending?.type, 'gain_token_pick', 'ability pending kept');
+    eq(me0(s).crowns(e.defs), 3, 'crown threshold reached');
+    s = act(e, s, 'gain_token_pick', {'pos': 3});
+    eq(s.pending?.type, 'royal_pick', 'royal pick follows ability');
+    eq((s.pending?.data['threshold'] as num).toInt(), 3, 'threshold 3');
+    s = act(e, s, 'royal_pick', {'royal_id': 'r1'});
+    eq(s.phase, 'action', 'still playing');
+    eq(s.turnSeat, 1, 'turn passed after royal');
   });
   t('ability: gain_privilege', () {
     final e = SdEngine(mkDefs([card('c1', ability: SdAbility.gainPrivilege)]));
@@ -334,6 +387,30 @@ void main() {
     final s = sd(boardTokens: b, me: board(privileges: 1), turnStep: 'optional_privilege');
     throwsIllegal(() => e.applyAction(s, 0, 'use_privilege', {'colors': ['gold']}), 'E_ILLEGAL');
   });
+  t('privilege: repeated same color is atomic when board lacks enough', () {
+    final e = SdEngine(mkDefs([card('c1')]));
+    final b = List<TokenColor?>.filled(25, null);
+    b[3] = TokenColor.blue;
+    final s = sd(boardTokens: b, me: board(privileges: 2), turnStep: 'optional_privilege');
+    throwsIllegal(() => e.applyAction(s, 0, 'use_privilege', {'colors': ['blue', 'blue']}), 'E_ILLEGAL');
+    eq(me0(s).privileges, 2, 'privileges untouched');
+    eq(me0(s).tokenCount(TokenColor.blue), 0, 'no token gained');
+    eq(s.market.board[3], TokenColor.blue, 'board untouched');
+    eq(s.turnStep, 'optional_privilege', 'step untouched');
+  });
+  t('privilege: repeated same color takes chosen count from board', () {
+    final e = SdEngine(mkDefs([card('c1')]));
+    final b = List<TokenColor?>.filled(25, null);
+    b[3] = TokenColor.blue;
+    b[7] = TokenColor.blue;
+    b[8] = TokenColor.blue;
+    var s = sd(boardTokens: b, me: board(privileges: 2), turnStep: 'optional_privilege');
+    s = act(e, s, 'use_privilege', {'colors': ['blue', 'blue']});
+    eq(me0(s).privileges, 0, 'spent two privileges');
+    eq(me0(s).tokenCount(TokenColor.blue), 2, 'took two blue');
+    eq(s.market.board.where((c) => c == TokenColor.blue).length, 1, 'one blue left');
+    eq(s.turnStep, 'optional_refill', 'next optional step');
+  });
   t('refill: places from bag, opp privilege', () {
     final e = SdEngine(mkDefs([card('c1')]));
     final b = List<TokenColor?>.filled(25, null);
@@ -381,6 +458,63 @@ void main() {
     throwsIllegal(() => e.applyAction(over, 0, 'take_tokens', {'positions': [0]}), 'E_ILLEGAL');
   });
 
+  t('action-rules: token take validation matches board geometry', () {
+    final b = List<TokenColor?>.filled(25, null);
+    b[0] = TokenColor.blue; b[1] = TokenColor.red; b[3] = TokenColor.blue; b[6] = TokenColor.red; b[12] = TokenColor.gold;
+    ok(SdTokenRules.validateTake(board: b, positions: [0]).allowed, 'single');
+    ok(SdTokenRules.validateTake(board: b, positions: [0, 1]).allowed, 'horizontal');
+    ok(SdTokenRules.validateTake(board: b, positions: [0, 6]).allowed, 'diagonal');
+    eq(SdTokenRules.validateTake(board: b, positions: [0, 3]).allowed, false, 'gap');
+    eq(SdTokenRules.validateTake(board: b, positions: [0, 1, 3]).allowed, false, 'not straight');
+    eq(SdTokenRules.validateTake(board: b, positions: [12]).allowed, false, 'gold');
+    eq(SdTokenRules.validateTake(board: b, positions: []).allowed, false, 'empty');
+    eq(SdTokenRules.validateTake(board: b, positions: [0, 0]).allowed, false, 'dup');
+  });
+  t('action-rules: purchase affordability keeps pearl/gold rules', () {
+    final def = card('c1', cost: {TokenColor.blue: 3, TokenColor.red: 1, TokenColor.pearl: 1});
+    final chk = SdActionRules.checkPurchase(
+      def: def,
+      tokens: {TokenColor.blue: 1, TokenColor.gold: 2},
+      bonuses: {TokenColor.blue: 1, TokenColor.pearl: 2},
+      hasBonusHost: false,
+    );
+    eq(chk.allowed, false);
+    eq(chk.gemShortfall[TokenColor.blue], 1, 'blue gap after discount');
+    eq(chk.gemShortfall[TokenColor.red], 1, 'red gap');
+    eq(chk.gemShortfall[TokenColor.pearl], 1, 'pearl not discounted');
+    eq(chk.goldNeeded, 3);
+    eq(chk.goldShort, 1);
+    ok(SdActionRules.checkPurchase(
+      def: def,
+      tokens: {TokenColor.blue: 1, TokenColor.gold: 3},
+      bonuses: {TokenColor.blue: 1},
+      hasBonusHost: false,
+    ).allowed, '3 gold covers all gaps');
+    final joker = card('j', ability: SdAbility.joker);
+    eq(SdActionRules.checkPurchase(def: joker, tokens: {}, bonuses: {}, hasBonusHost: false).needsJokerHost, true);
+    ok(SdActionRules.checkPurchase(def: joker, tokens: {}, bonuses: {}, hasBonusHost: true).allowed, 'joker with host');
+  });
+  t('action-rules: reserve feasibility matrix', () {
+    eq(SdActionRules.checkReserve(reservedCount: 3, goldOnBoard: true, limit: 3), SdReserveBlock.limit);
+    eq(SdActionRules.checkReserve(reservedCount: 0, goldOnBoard: false, limit: 3), SdReserveBlock.noGold);
+    eq(SdActionRules.checkReserve(reservedCount: 1, goldOnBoard: true, limit: 3), SdReserveBlock.none);
+  });
+  t('visibility: bag_remaining / can_refill hints for UI', () {
+    final e = SdEngine(mkDefs([card('c1')]));
+    final empty = sd();
+    final v0 = empty.viewFor(0);
+    final m0 = (v0['market'] as Map);
+    eq(m0['bag_remaining'], 0);
+    eq(m0['can_refill'], false);
+    final filled = sd(bag: {TokenColor.blue: 2});
+    final m1 = (filled.viewFor(0)['market'] as Map);
+    eq(m1['bag_remaining'], 2);
+    eq(m1['can_refill'], true);
+    final b = List<TokenColor?>.filled(25, null);
+    b[0] = TokenColor.gold;
+    throwsIllegal(() => e.applyAction(sd(boardTokens: b, bag: const {}, turnStep: 'optional_refill'), 0, 'refill', {}), 'E_ILLEGAL');
+  });
+
   t('smoke: random legal game terminates', () {
     final e = SdEngine(real);
     var s = e.setup(seed: 123, playerIds: ['a', 'b']);
@@ -411,6 +545,13 @@ SdSessionState? _autoStep(SdEngine e, SdSessionState s) {
     }
     if (p.type == 'royal_pick') {
       return e.applyAction(s, seat, 'royal_pick', {'royal_id': s.royalAvailable.first}).state;
+    }
+    if (p.type == 'gain_token_pick') {
+      final color = TokenColor.parse(p.data['color'] as String);
+      final pos = s.market.board.indexOf(color);
+      if (pos >= 0) {
+        return e.applyAction(s, seat, 'gain_token_pick', {'pos': pos}).state;
+      }
     }
     if (p.type == 'discard') {
       final excess = p.data['excess'] as int;

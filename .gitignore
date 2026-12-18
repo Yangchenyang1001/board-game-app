@@ -19,6 +19,9 @@ Thumbs.db
 *.log
 flutter_*.log
 
+# Release deliverables (APK) — local only, not source
+/dist/
+
 # Gradle
 .gradle/
 

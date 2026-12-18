@@ -1,6 +1,9 @@
 /// 房间/玩家模型 + 大厅状态机（data-model §2.1/2.2/§5.1）。纯 Dart。
 library;
 
+const String kDefaultAvatarId = 'alchemist';
+const String kDefaultColorId = 'ruby';
+
 enum RoomState { lobby, playing, paused, over, dissolved }
 
 enum Conn { online, offline }
@@ -15,6 +18,8 @@ class Player {
   int seat;
   final bool isHost;
   final String uid; // 本机持久化的稳定身份，仅用于历史恢复匹配；旧快照为空串
+  String avatarId;
+  String colorId;
   bool ready;
   int lastSeq; // 客户端 action 幂等
   int lastHeartbeatMs;
@@ -26,6 +31,8 @@ class Player {
     required this.seat,
     this.isHost = false,
     this.uid = '',
+    this.avatarId = kDefaultAvatarId,
+    this.colorId = kDefaultColorId,
     this.conn = Conn.online,
     this.ready = false,
     this.lastSeq = 0,
@@ -40,6 +47,8 @@ class Player {
         'seat': seat,
         'is_host': isHost,
         'uid': uid,
+        'avatar_id': avatarId,
+        'color_id': colorId,
         'ready': ready,
       };
 
@@ -50,6 +59,8 @@ class Player {
         'conn': conn.name,
         'seat': seat,
         'is_host': isHost,
+        'avatar_id': avatarId,
+        'color_id': colorId,
         'ready': ready,
       };
 
@@ -57,9 +68,15 @@ class Player {
         playerId: j['player_id'] as String,
         nickname: j['nickname'] as String,
         joinToken: j['join_token'] as String,
-        seat: (j['seat'] as num).toInt(),
+        seat: (j['seat'] as num?)?.toInt() ?? 0,
         isHost: j['is_host'] == true,
         uid: (j['uid'] as String?) ?? '',
+        avatarId: ((j['avatar_id'] as String?)?.trim().isNotEmpty ?? false)
+            ? j['avatar_id'] as String
+            : kDefaultAvatarId,
+        colorId: ((j['color_id'] as String?)?.trim().isNotEmpty ?? false)
+            ? j['color_id'] as String
+            : kDefaultColorId,
         conn: j['conn'] == 'offline' ? Conn.offline : Conn.online,
         ready: j['ready'] == true,
         lastSeq: (j['last_seq'] as num?)?.toInt() ?? 0,
@@ -107,11 +124,14 @@ class Room {
   bool get countOk => players.length >= minPlayers && players.length <= maxPlayers;
 
   /// 昵称去重：重名自动加数字后缀（spec M2 边界）。
-  String uniqueNick(String desired) {
+  String uniqueNick(String desired, {String? exceptPlayerId}) {
     var nick = desired.trim();
     if (nick.isEmpty) nick = '玩家';
     if (nick.length > 12) nick = nick.substring(0, 12);
-    final taken = players.map((p) => p.nickname).toSet();
+    final taken = players
+        .where((p) => p.playerId != exceptPlayerId)
+        .map((p) => p.nickname)
+        .toSet();
     if (!taken.contains(nick)) return nick;
     var i = 2;
     while (taken.contains('$nick$i')) {

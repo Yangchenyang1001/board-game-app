@@ -16,6 +16,10 @@ import 'settings_page.dart';
 import 'ma_pages.dart';
 import 'sd_pages.dart';
 
+/// 根路由观察者：首页重新露出时轮换随机背景。
+final RouteObserver<ModalRoute<dynamic>> appRouteObserver =
+    RouteObserver<ModalRoute<dynamic>>();
+
 class StoreScope extends InheritedNotifier<AppStore> {
   const StoreScope({super.key, required AppStore store, required super.child})
       : super(notifier: store);
@@ -32,6 +36,73 @@ class RootRouter extends StatefulWidget {
 class _RootRouterState extends State<RootRouter> {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   int _lastErrorTick = 0;
+  bool _leaveDialogOpen = false;
+
+  /// 系统返回键：房内/续局中先确认，避免误触直接离开对局或中断等待。
+  Future<void> _confirmSystemBack(AppStore store) async {
+    if (_leaveDialogOpen) return;
+    _leaveDialogOpen = true;
+    final resuming = store.resumePhase != ResumePhase.idle;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: PosterCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(resuming ? '停止继续上局？' : '离开当前房间？',
+                  style: PosterText.cardTitle.copyWith(fontSize: 20)),
+              const SizedBox(height: 8),
+              Text(
+                resuming
+                    ? '对局记录会保留在本地战绩里，之后仍可从战绩页或首页继续上局。'
+                    : '本局会保留在本地战绩里，之后仍可继续上局；房主离开会释放当前房间。',
+                style:
+                    PosterText.body.copyWith(color: Poster.cap, height: 1.45),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: PosterButton(
+                      label: '留下',
+                      background: Poster.cream,
+                      foreground: Poster.ink,
+                      height: 46,
+                      fontSize: 15,
+                      onTap: () => Navigator.pop(ctx, false),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: PosterButton(
+                      label: resuming ? '返回' : '离开房间',
+                      background: Poster.accent,
+                      foreground: Poster.cream,
+                      height: 46,
+                      fontSize: 15,
+                      onTap: () => Navigator.pop(ctx, true),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    _leaveDialogOpen = false;
+    if (ok != true) return;
+    if (store.resumePhase != ResumePhase.idle) {
+      await store.cancelWaiting();
+    } else {
+      await store.leaveRoom();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,58 +129,73 @@ class _RootRouterState extends State<RootRouter> {
             backgroundColor: Poster.ink,
             behavior: SnackBarBehavior.floating,
             elevation: 0,
-            margin: const EdgeInsets.fromLTRB(Poster.pagePadding, 0, Poster.pagePadding, 96),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            margin: const EdgeInsets.fromLTRB(
+                Poster.pagePadding, 0, Poster.pagePadding, 96),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             duration: const Duration(seconds: 2),
           ));
         });
       }
     }
-    return ScaffoldMessenger(
-      key: _messengerKey,
-      child: Scaffold(
-        backgroundColor: Poster.orange,
-        body: Stack(
-          children: [
-            Positioned.fill(child: _page(store)),
-            if (store.inRoom &&
-                store.pauseReason != null &&
-                store.resumePhase == ResumePhase.idle &&
-                (store.roomState == 'playing' || store.roomState == 'paused'))
-              Positioned.fill(child: _PauseOverlay(store: store)),
-            if (store.resumePhase != ResumePhase.idle)
-              Positioned.fill(child: _ResumeOverlay(store: store)),
-            if (store.resumeNotice != null)
-              Positioned(
-                left: 0,
-                right: 0,
-                top: MediaQuery.of(context).padding.top + 12,
-                child: IgnorePointer(
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: Poster.yellow,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Poster.ink, width: Poster.border),
-                        boxShadow: Poster.shadowTag,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const PosterIcon(icon: Icons.check_circle_rounded, size: 18, color: Poster.ink),
-                          const SizedBox(width: 6),
-                          Text(
-                            store.resumeNotice!,
-                            style: PosterText.body.copyWith(color: Poster.ink, fontWeight: FontWeight.w900),
-                          ),
-                        ],
+    return PopScope<Object?>(
+      canPop: !store.inRoom && store.resumePhase == ResumePhase.idle,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmSystemBack(store);
+      },
+      child: ScaffoldMessenger(
+        key: _messengerKey,
+        child: Scaffold(
+          backgroundColor: Poster.orange,
+          body: Stack(
+            children: [
+              Positioned.fill(child: _page(store)),
+              if (store.inRoom &&
+                  store.pauseReason != null &&
+                  store.resumePhase == ResumePhase.idle &&
+                  (store.roomState == 'playing' || store.roomState == 'paused'))
+                Positioned.fill(child: _PauseOverlay(store: store)),
+              if (store.resumePhase != ResumePhase.idle)
+                Positioned.fill(child: _ResumeOverlay(store: store)),
+              if (store.resumeNotice != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: MediaQuery.of(context).padding.top + 12,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Poster.yellow,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                              color: Poster.ink, width: Poster.border),
+                          boxShadow: Poster.shadowTag,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const PosterIcon(
+                                icon: Icons.check_circle_rounded,
+                                size: 18,
+                                color: Poster.ink),
+                            const SizedBox(width: 6),
+                            Text(
+                              store.resumeNotice!,
+                              style: PosterText.body.copyWith(
+                                  color: Poster.ink,
+                                  fontWeight: FontWeight.w900),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -144,14 +230,16 @@ class _Splash extends StatelessWidget {
     return Stack(
       children: [
         const Positioned.fill(
-          child: IgnorePointer(child: ExcludeSemantics(child: PosterBackdrop())),
+          child:
+              IgnorePointer(child: ExcludeSemantics(child: PosterBackdrop())),
         ),
         SafeArea(
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('局域网桌游派对', style: PosterText.hero.copyWith(fontSize: 42)),
+                Text('摆局 TableUp',
+                    style: PosterText.hero.copyWith(fontSize: 36)),
                 const SizedBox(height: 18),
                 Container(
                   padding: const EdgeInsets.all(4),
@@ -164,16 +252,19 @@ class _Splash extends StatelessWidget {
                   child: const SizedBox(
                     width: 28,
                     height: 28,
-                    child: CircularProgressIndicator(strokeWidth: 4, color: Poster.ink),
+                    child: CircularProgressIndicator(
+                        strokeWidth: 4, color: Poster.ink),
                   ),
                 ),
                 const SizedBox(height: 14),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   color: Poster.yellow,
                   child: Text(
                     '正在加载规则数据…',
-                    style: PosterText.caption.copyWith(color: Poster.ink, letterSpacing: 0.3),
+                    style: PosterText.caption
+                        .copyWith(color: Poster.ink, letterSpacing: 0.3),
                   ),
                 ),
               ],
@@ -343,30 +434,40 @@ class _ResumeOverlay extends StatelessWidget {
                     child: SizedBox(
                       width: 30,
                       height: 30,
-                      child: CircularProgressIndicator(strokeWidth: 4, color: Poster.ink),
+                      child: CircularProgressIndicator(
+                          strokeWidth: 4, color: Poster.ink),
                     ),
                   ),
                 ),
-              Text(title, textAlign: TextAlign.center, style: PosterText.cardTitle.copyWith(fontSize: 22)),
+              Text(title,
+                  textAlign: TextAlign.center,
+                  style: PosterText.cardTitle.copyWith(fontSize: 22)),
               const SizedBox(height: 8),
-              Text(subtitle, textAlign: TextAlign.center, style: PosterText.body),
+              Text(subtitle,
+                  textAlign: TextAlign.center, style: PosterText.body),
               if (phase == ResumePhase.waitingPlayers) ...[
                 const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
                     color: Poster.cream,
                     borderRadius: BorderRadius.circular(Poster.radiusMini),
-                    border: Border.all(color: Poster.ink.withValues(alpha: 0.25), width: 1.5),
+                    border: Border.all(
+                        color: Poster.ink.withValues(alpha: 0.25), width: 1.5),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const PosterIcon(icon: Icons.hourglass_top_rounded, size: 16, color: Poster.ink),
+                      const PosterIcon(
+                          icon: Icons.hourglass_top_rounded,
+                          size: 16,
+                          color: Poster.ink),
                       const SizedBox(width: 6),
                       Text(
                         '剩余 ${store.resumeSecondsLeft} 秒',
-                        style: PosterText.body.copyWith(fontWeight: FontWeight.w900, color: Poster.ink),
+                        style: PosterText.body.copyWith(
+                            fontWeight: FontWeight.w900, color: Poster.ink),
                       ),
                     ],
                   ),
@@ -381,7 +482,9 @@ class _ResumeOverlay extends StatelessWidget {
                       for (final p in original)
                         PosterPill(
                           text: p.name,
-                          dotColor: onlineNames.contains(p.name) ? Poster.blue : Poster.cap,
+                          dotColor: onlineNames.contains(p.name)
+                              ? Poster.blue
+                              : Poster.cap,
                         ),
                     ],
                   ),
@@ -411,7 +514,8 @@ class _ResumeOverlay extends StatelessWidget {
                     }
                     store.dismissResumeFailure();
                     Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => const HistoryPage()),
+                      MaterialPageRoute<void>(
+                          builder: (_) => const HistoryPage()),
                     );
                   },
                 ),
@@ -438,7 +542,9 @@ class _ResumeOverlay extends StatelessWidget {
               ] else if (phase != ResumePhase.restoring) ...[
                 PosterButton(
                   label: inRoom ? '返回大厅' : '取消',
-                  icon: phase == ResumePhase.probing ? Icons.close_rounded : Icons.home_outlined,
+                  icon: phase == ResumePhase.probing
+                      ? Icons.close_rounded
+                      : Icons.home_outlined,
                   background: Poster.cream,
                   foreground: Poster.ink,
                   height: 44,

@@ -28,8 +28,9 @@ class BoardGameApp extends StatelessWidget {
     return StoreScope(
       store: store,
       child: MaterialApp(
-        title: '局域网桌游派对',
+        title: '摆局 TableUp',
         debugShowCheckedModeBanner: false,
+        navigatorObservers: [appRouteObserver],
         theme: posterTheme(),
         home: const RootRouter(),
       ),

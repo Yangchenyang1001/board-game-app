@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  html,body { margin:0; width:1024px; height:1024px; overflow:hidden; background:transparent; }
+  svg { display:block; width:1024px; height:1024px; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="circleClip">
+      <circle cx="512" cy="512" r="400"/>
+    </clipPath>
+  </defs>
+
+  <!-- transparent outside; only the circular emblem is kept -->
+  <circle cx="512" cy="512" r="400" fill="#FFD21E"/>
+
+  <g clip-path="url(#circleClip)">
+    <!-- fanned card back -->
+    <g transform="translate(430 512) rotate(-14)">
+      <rect x="-168" y="-244" width="336" height="488" rx="46" transform="translate(24,28)" fill="#141414"/>
+      <rect x="-168" y="-244" width="336" height="488" rx="46" fill="#1F44D9" stroke="#141414" stroke-width="30"/>
+      <rect x="-138" y="-214" width="276" height="428" rx="28" fill="none" stroke="#FBF7EC" stroke-width="14"/>
+      <!-- card-back emblem -->
+      <g>
+        <polygon points="0,-98 82,0 0,98 -82,0" fill="#FBF7EC" stroke="#141414" stroke-width="14"/>
+        <polygon points="0,-46 38,0 0,46 -38,0" fill="#FF2D2D"/>
+        <circle cx="-98" cy="-132" r="12" fill="#FBF7EC"/>
+        <circle cx="98" cy="-132" r="12" fill="#FBF7EC"/>
+        <circle cx="-98" cy="132" r="12" fill="#FBF7EC"/>
+        <circle cx="98" cy="132" r="12" fill="#FBF7EC"/>
+      </g>
+    </g>
+
+    <!-- die overlapping the card -->
+    <g transform="translate(680 676) rotate(12)">
+      <rect x="-108" y="-108" width="216" height="216" rx="40" transform="translate(22,28)" fill="#141414"/>
+      <rect x="-108" y="-108" width="216" height="216" rx="40" fill="#FF2D2D" stroke="#141414" stroke-width="28"/>
+      <g fill="#FBF7EC">
+        <circle cx="-50" cy="-50" r="23"/>
+        <circle cx="0" cy="0" r="23"/>
+        <circle cx="50" cy="50" r="23"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- complete ink ring on top; outer edge radius 413 -->
+  <circle cx="512" cy="512" r="400" fill="none" stroke="#141414" stroke-width="26"/>
+</svg>
+</body>
+</html>

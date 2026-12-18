@@ -2,6 +2,7 @@
 /// 纯 Dart；真实 WS 经 ClientIO 注入。UI store 包装本类。
 library;
 
+import 'models.dart';
 import 'protocol.dart';
 import 'transport.dart';
 
@@ -31,7 +32,22 @@ class ClientSession {
 
   int get nextSeq => _actionSeq + 1;
 
-  void join(String nick) => io.send(Envelope(type: CMsg.join, payload: {'nick': nick, 'app_ver': '0.1.0', 'uid': uid}));
+  /// 按入队顺序取出并移除当前缓冲事件；供 UI 消费，避免重复播放。
+  List<Map<String, Object?>> takeEvents() {
+    if (eventQueue.isEmpty) return const <Map<String, Object?>>[];
+    final out = List<Map<String, Object?>>.from(eventQueue);
+    eventQueue.clear();
+    return out;
+  }
+
+  void join(String nick, {String avatarId = kDefaultAvatarId, String colorId = kDefaultColorId}) =>
+      io.send(Envelope(type: CMsg.join, payload: {
+        'nick': nick,
+        'app_ver': '0.1.0',
+        'uid': uid,
+        'avatar_id': avatarId,
+        'color_id': colorId,
+      }));
   void rejoin() {
     if (joinToken == null) return;
     // 与房主 _rejoin 的 player.lastSeq = 0 配对：新连接从 seq 1 重新计数。
@@ -54,6 +70,8 @@ class ClientSession {
   void backToLobby() => sendAction(CMsg.backToLobby);
   void dissolve() => sendAction(CMsg.dissolve);
   void setNick(String n) => sendAction(CMsg.setNick, {'nick': n});
+  void setProfile({required String nick, required String avatarId, required String colorId}) =>
+      sendAction(CMsg.setProfile, {'nick': nick, 'avatar_id': avatarId, 'color_id': colorId});
   void setRoomName(String n) => sendAction(CMsg.setRoomName, {'name': n});
   void setGame(String g) => sendAction(CMsg.setGame, {'game_id': g});
 

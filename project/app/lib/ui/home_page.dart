@@ -11,8 +11,8 @@ import '../sfx/sfx.dart';
 import '../state/app_store.dart';
 import '../state/match_history.dart';
 import '../theme/poster_theme.dart';
-import 'die_button.dart';
 import 'game_shell.dart';
+import 'notice_board_hero.dart';
 import 'history_page.dart';
 import 'join_page.dart';
 import 'poster_icons.dart';
@@ -20,15 +20,69 @@ import 'poster_ui.dart';
 import 'rules_page.dart';
 import 'settings_page.dart';
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
-  // 悬停/滚动模式判断：顶栏~分组标题的固定高度与游戏库最小高度（卡片 334 + 提示间距 4 + tip 24）。
-  static const double _fixedAboveLibrary = 366;
-  static const double _libraryMin = 358;
-  static const double _topPadding = 14;
-  /// 首页“上局未结束”条（卡片 60 + 下方间距 12）。
-  static const double _resumeStripExtra = 72;
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage>
+    with WidgetsBindingObserver, RouteAware {
+  static const List<String> _backgrounds = [
+    'assets/art/backgrounds/home.png',
+    'assets/art/backgrounds/lobby.png',
+    'assets/art/backgrounds/result.png',
+  ];
+  // 首页内容按 375×812 设计稿固定排版：基础 736，有“上局未结束”条时 +68。
+  static const double _baseHeight = 736;
+  static const double _resumeExtra = 68;
+
+  final math.Random _rng = math.Random();
+  int _backgroundIndex = 0;
+  ModalRoute<dynamic>? _route;
+
+  @override
+  void initState() {
+    super.initState();
+    _backgroundIndex = _rng.nextInt(_backgrounds.length);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is ModalRoute<dynamic> && !identical(route, _route)) {
+      if (_route != null) appRouteObserver.unsubscribe(this);
+      _route = route;
+      appRouteObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void dispose() {
+    appRouteObserver.unsubscribe(this);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didPopNext() => _rotateBackground();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _rotateBackground();
+  }
+
+  void _rotateBackground() {
+    if (!mounted || _backgrounds.length < 2) return;
+    // 每次重新露出首页随机换一张，且不与当前重复。
+    final step = 1 + _rng.nextInt(_backgrounds.length - 1);
+    setState(() {
+      _backgroundIndex = (_backgroundIndex + step) % _backgrounds.length;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,24 +92,18 @@ class HomePage extends StatelessWidget {
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
       child: Material(
-        color: Poster.orange,
+        color: Poster.cream,
         child: Stack(
           children: [
-            const Positioned.fill(
-              child: ExcludeSemantics(
-                child: CustomPaint(painter: _PosterBackdropPainter()),
-              ),
-            ),
             Positioned.fill(
               child: IgnorePointer(
                 child: ExcludeSemantics(
-                  child: Opacity(
-                    opacity: 0.5,
-                    child: Image.asset(
-                      'assets/art/backgrounds/home.png',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                    ),
+                  child: Image.asset(
+                    _backgrounds[_backgroundIndex],
+                    key: ValueKey(_backgroundIndex),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                   ),
                 ),
               ),
@@ -67,33 +115,46 @@ class HomePage extends StatelessWidget {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final resume = store.homeResumeRecord;
-                    final contentHeight = constraints.maxHeight - _topPadding;
-                    final scroll = contentHeight <
-                        _fixedAboveLibrary + _libraryMin + (resume == null ? 0 : _resumeStripExtra);
-                    final column = Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _TopBar(store: store),
-                        const SizedBox(height: 12),
-                        SizedBox(height: 190, child: _HeroPanel(store: store)),
-                        const SizedBox(height: 12),
-                        SizedBox(height: 54, child: _ActionsRow(store: store)),
-                        const SizedBox(height: 14),
-                        if (resume != null) ...[
-                          _ResumeStrip(record: resume),
-                          const SizedBox(height: 12),
-                        ],
-                        const SizedBox(height: 30, child: _SectionHeader()),
-                        const SizedBox(height: 10),
-                        if (scroll)
-                          _Library(store: store, expand: false)
-                        else
-                          Expanded(child: _Library(store: store, expand: true)),
-                      ],
-                    );
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(Poster.pagePadding, _topPadding, Poster.pagePadding, 0),
-                      child: scroll ? SingleChildScrollView(child: column) : column,
+                    final designHeight =
+                        _baseHeight + (resume == null ? 0 : _resumeExtra);
+                    // 固定一页：任何屏幕高度只整体等比缩小，不再出现滚动条。
+                    return Align(
+                      alignment: Alignment.topCenter,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.topCenter,
+                        child: SizedBox(
+                          width: constraints.maxWidth,
+                          height: designHeight,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                                Poster.pagePadding, 14, Poster.pagePadding, 0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _TopBar(store: store),
+                                const SizedBox(height: 4),
+                                NoticeBoardHero(
+                                  onRoll: () => store.sfx.play(SfxKind.dice),
+                                ),
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                    height: 54,
+                                    child: _ActionsRow(store: store)),
+                                const SizedBox(height: 10),
+                                if (resume != null) ...[
+                                  _ResumeStrip(record: resume),
+                                  const SizedBox(height: 8),
+                                ],
+                                const SizedBox(
+                                    height: 30, child: _SectionHeader()),
+                                const SizedBox(height: 8),
+                                _Library(store: store),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -103,40 +164,15 @@ class HomePage extends StatelessWidget {
               left: 0,
               right: 0,
               bottom: 0,
-              child: PosterDock(active: PosterTab.home, onSelect: (tab) => _goTab(context, tab)),
+              child: PosterDock(
+                  active: PosterTab.home,
+                  onSelect: (tab) => _goTab(context, tab)),
             ),
           ],
         ),
       ),
     );
   }
-}
-
-// ── 背景：橙底 + 竖条 + 纸颗粒 ──
-
-class _PosterBackdropPainter extends CustomPainter {
-  const _PosterBackdropPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = Poster.orange);
-    final stripe = Paint()..color = Poster.ink.withValues(alpha: 0.055);
-    for (double x = 28; x < size.width + 4; x += 32) {
-      canvas.drawRect(Rect.fromLTWH(x, 0, 4, size.height), stripe);
-    }
-    final rng = math.Random(7);
-    final dark = Paint()..color = Poster.ink.withValues(alpha: 0.05);
-    final light = Paint()..color = Poster.cream.withValues(alpha: 0.06);
-    for (var i = 0; i < 900; i++) {
-      final x = rng.nextDouble() * size.width;
-      final y = rng.nextDouble() * size.height;
-      final r = 0.4 + rng.nextDouble() * 0.8;
-      canvas.drawCircle(Offset(x, y), r, i.isEven ? dark : light);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _PosterBackdropPainter old) => false;
 }
 
 // ── 通用按压反馈（茶杯头式按压：90ms 缩到 0.94）──
@@ -186,7 +222,7 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 44,
+      height: 42,
       child: Row(
         children: [
           ExcludeSemantics(
@@ -198,7 +234,10 @@ class _TopBar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(Poster.radiusTag),
                 border: Border.all(color: Poster.ink, width: Poster.border),
                 boxShadow: const [
-                  BoxShadow(color: Poster.ink, offset: Offset(2, 2.5), spreadRadius: 1.5),
+                  BoxShadow(
+                      color: Poster.ink,
+                      offset: Offset(2, 2.5),
+                      spreadRadius: 1.5),
                   BoxShadow(color: Poster.cream, spreadRadius: 1.5),
                 ],
               ),
@@ -208,126 +247,28 @@ class _TopBar extends StatelessWidget {
                   Container(
                     width: 7,
                     height: 7,
-                    decoration: const BoxDecoration(color: Poster.red, shape: BoxShape.circle),
+                    decoration: const BoxDecoration(
+                        color: Poster.red, shape: BoxShape.circle),
                   ),
                   const SizedBox(width: 6),
                   const _WifiGlyph(size: 15, color: Poster.cream),
                   const SizedBox(width: 6),
-                  Text('本地联机', style: PosterText.label.copyWith(color: Poster.cream, letterSpacing: 0.5)),
+                  Text('本地联机',
+                      style: PosterText.label
+                          .copyWith(color: Poster.cream, letterSpacing: 0.5)),
                 ],
               ),
             ),
           ),
           const Spacer(),
           PosterIconButton(
+            key: const Key('home-mute'),
             icon: store.muted ? Icons.volume_off : Icons.volume_up,
             label: store.muted ? '取消静音' : '静音',
             size: 34,
             iconSize: 18,
             glossy: true,
-            onTap: () => store.setMuted(!store.muted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Hero 纸面板：标题 + tagline + 骰子 + HOME/01 ──
-
-class _HeroPanel extends StatelessWidget {
-  const _HeroPanel({required this.store});
-  final AppStore store;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: PosterDecoration.panel(shadow: Poster.shadowHero),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 18, 14),
-              child: LayoutBuilder(
-                builder: (context, c) => Align(
-                  alignment: Alignment.topLeft,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.topLeft,
-                    child: SizedBox(
-                      width: c.maxWidth,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Padding(
-                            padding: EdgeInsets.only(right: 96),
-                            child: Text(
-                              'SINCE 2026 · 联机桌游大厅',
-                              style: PosterText.caption,
-                              maxLines: 2,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Padding(
-                            padding: EdgeInsets.only(left: 1),
-                            child: Text.rich(
-                              TextSpan(
-                                style: PosterText.hero,
-                                children: [
-                                  TextSpan(text: '局域网\n桌游'),
-                                  TextSpan(text: '派对', style: TextStyle(color: Poster.accent)),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: PosterDecoration.sticker(),
-                            child: const Text('和好友在同一 Wi-Fi 下开局', style: PosterText.sticker, maxLines: 1),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            right: -4,
-            top: 2,
-            child: DieButton(
-              size: 104,
-              onRoll: () => store.sfx.play(SfxKind.dice),
-            ),
-          ),
-          Positioned(
-            right: 14,
-            bottom: 16,
-            child: Transform.rotate(
-              angle: -5 * math.pi / 180,
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Poster.glossMiniTop, Poster.ink],
-                  ),
-                  borderRadius: BorderRadius.all(Radius.circular(7)),
-                  border: Border.fromBorderSide(BorderSide(color: Poster.ink, width: 2)),
-                  boxShadow: [
-                    BoxShadow(color: Poster.accent, offset: Offset(2, 2), spreadRadius: 1.5),
-                    BoxShadow(color: Poster.cream, spreadRadius: 1.5),
-                  ],
-                ),
-                child: const Text('HOME / 01', style: PosterText.heroTab),
-              ),
-            ),
+            onTap: () => setMutedWithFeedback(context, store, !store.muted),
           ),
         ],
       ),
@@ -363,7 +304,8 @@ class _ActionsRow extends StatelessWidget {
             background: Poster.yellow,
             foreground: Poster.ink,
             iconColor: Poster.ink,
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const JoinPage())),
+            onTap: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const JoinPage())),
           ),
         ),
       ],
@@ -388,7 +330,8 @@ class _SectionHeader extends StatelessWidget {
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                PosterIcon(icon: Icons.casino_outlined, size: 15, color: Poster.ink),
+                PosterIcon(
+                    icon: Icons.casino_outlined, size: 15, color: Poster.ink),
                 SizedBox(width: 6),
                 Text('游戏库', style: PosterText.sectionTag),
               ],
@@ -409,7 +352,11 @@ class _SectionHeader extends StatelessWidget {
         Expanded(
           child: SizedBox(
             height: 2,
-            child: PosterDashed(color: Poster.ink.withValues(alpha: 0.55), thickness: 2, dash: 4, gap: 4),
+            child: PosterDashed(
+                color: Poster.ink.withValues(alpha: 0.55),
+                thickness: 2,
+                dash: 4,
+                gap: 4),
           ),
         ),
         const SizedBox(width: 8),
@@ -430,9 +377,8 @@ class _SectionHeader extends StatelessWidget {
 // ── 游戏库：两张票据卡 + 底部提示 ──
 
 class _Library extends StatelessWidget {
-  const _Library({required this.store, required this.expand});
+  const _Library({required this.store});
   final AppStore store;
-  final bool expand;
 
   @override
   Widget build(BuildContext context) {
@@ -468,8 +414,6 @@ class _Library extends StatelessWidget {
           onRules: () => _openRules(context, 'splendor_duel'),
           onCreate: () => store.hostRoom('splendor_duel'),
         ),
-        if (expand) const Spacer() else const SizedBox(height: 4),
-        const _Tip(),
       ],
     );
   }
@@ -508,7 +452,8 @@ class _TicketCard extends StatefulWidget {
   State<_TicketCard> createState() => _TicketCardState();
 }
 
-class _TicketCardState extends State<_TicketCard> with SingleTickerProviderStateMixin {
+class _TicketCardState extends State<_TicketCard>
+    with SingleTickerProviderStateMixin {
   static const double _height = 162;
   static const double _stubWidth = 70;
   static const double _holeR = 4.8;
@@ -521,7 +466,8 @@ class _TicketCardState extends State<_TicketCard> with SingleTickerProviderState
     parent: _tear,
     curve: const Cubic(0.25, 0.7, 0.3, 1),
   );
-  late final Animation<double> _fade = CurvedAnimation(parent: _tear, curve: Curves.easeIn);
+  late final Animation<double> _fade =
+      CurvedAnimation(parent: _tear, curve: Curves.easeIn);
   bool _tearing = false;
 
   @override
@@ -567,7 +513,8 @@ class _TicketCardState extends State<_TicketCard> with SingleTickerProviderState
             children: [
               Positioned.fill(
                 child: CustomPaint(
-                  painter: const _TicketFramePainter(radius: Poster.radiusPanel, stacked: true, holeR: _holeR),
+                  painter: const _TicketFramePainter(
+                      radius: Poster.radiusPanel, stacked: true, holeR: _holeR),
                 ),
               ),
               Positioned.fill(
@@ -579,7 +526,10 @@ class _TicketCardState extends State<_TicketCard> with SingleTickerProviderState
                       SizedBox(
                         width: _stubWidth,
                         child: ClipPath(
-                          clipper: _TicketPaperClipper(radius: Poster.radiusPanel, holeR: _holeR, cardSize: cardSize),
+                          clipper: _TicketPaperClipper(
+                              radius: Poster.radiusPanel,
+                              holeR: _holeR,
+                              cardSize: cardSize),
                           child: _TicketStub(
                             stubNo: widget.stubNo,
                             stubCode: widget.stubCode,
@@ -609,10 +559,21 @@ class _TicketCardState extends State<_TicketCard> with SingleTickerProviderState
                 top: Poster.border,
                 bottom: Poster.border,
                 width: 2,
-                child: PosterDashed(axis: Axis.vertical, color: Poster.ink, thickness: 2, dash: 4, gap: 4),
+                child: PosterDashed(
+                    axis: Axis.vertical,
+                    color: Poster.ink,
+                    thickness: 2,
+                    dash: 4,
+                    gap: 4),
               ),
-              const Positioned(left: Poster.border + 63, top: Poster.border - 7, child: _Notch()),
-              const Positioned(left: Poster.border + 63, bottom: Poster.border - 7, child: _Notch()),
+              const Positioned(
+                  left: Poster.border + 63,
+                  top: Poster.border - 7,
+                  child: _Notch()),
+              const Positioned(
+                  left: Poster.border + 63,
+                  bottom: Poster.border - 7,
+                  child: _Notch()),
               if (_tearing)
                 Positioned(
                   left: Poster.border + _stubWidth,
@@ -639,7 +600,9 @@ class _TicketCardState extends State<_TicketCard> with SingleTickerProviderState
                       child: Container(
                         decoration: const BoxDecoration(
                           color: Poster.paper,
-                          boxShadow: [BoxShadow(color: Poster.ink, offset: Offset(4, 5))],
+                          boxShadow: [
+                            BoxShadow(color: Poster.ink, offset: Offset(4, 5))
+                          ],
                         ),
                         child: bodyContent,
                       ),
@@ -675,7 +638,8 @@ class _TicketStub extends StatelessWidget {
     return Stack(
       children: [
         Positioned.fill(
-          child: CustomPaint(painter: _StripePainter(light: stripeLight, deep: stripeDeep)),
+          child: CustomPaint(
+              painter: _StripePainter(light: stripeLight, deep: stripeDeep)),
         ),
         Positioned.fill(
           child: Padding(
@@ -684,17 +648,20 @@ class _TicketStub extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(stubNo, style: PosterText.stubNo.copyWith(color: stubFg)),
-                Text(stubCode, style: PosterText.stubCode.copyWith(color: stubFg)),
+                Text(stubCode,
+                    style: PosterText.stubCode.copyWith(color: stubFg)),
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(
                       width: 34,
                       height: 11,
-                      child: CustomPaint(painter: _BarcodePainter(color: stubFg)),
+                      child:
+                          CustomPaint(painter: _BarcodePainter(color: stubFg)),
                     ),
                     const SizedBox(height: 3),
-                    Text(serial, style: PosterText.serial.copyWith(color: stubFg)),
+                    Text(serial,
+                        style: PosterText.serial.copyWith(color: stubFg)),
                   ],
                 ),
               ],
@@ -730,13 +697,17 @@ class _CardBodyContent extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(title, style: PosterText.cardTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                child: Text(title,
+                    style: PosterText.cardTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
               ),
               const SizedBox(width: 4),
               Transform.rotate(
                 angle: -4 * math.pi / 180,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
                       begin: Alignment.topCenter,
@@ -746,7 +717,10 @@ class _CardBodyContent extends StatelessWidget {
                     borderRadius: BorderRadius.circular(4),
                     border: Border.all(color: Poster.ink, width: 1.5),
                     boxShadow: const [
-                      BoxShadow(color: Poster.accent, offset: Offset(2, 2), spreadRadius: 1.5),
+                      BoxShadow(
+                          color: Poster.accent,
+                          offset: Offset(2, 2),
+                          spreadRadius: 1.5),
                       BoxShadow(color: Poster.cream, spreadRadius: 1.5),
                     ],
                   ),
@@ -756,7 +730,10 @@ class _CardBodyContent extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
-          Text(en, style: PosterText.cardEn, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(en,
+              style: PosterText.cardEn,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
           const SizedBox(height: 5),
           Text(desc, style: PosterText.body, maxLines: 2),
           const Spacer(),
@@ -800,7 +777,11 @@ class _Pill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(width: 6, height: 6, decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle)),
+          Container(
+              width: 6,
+              height: 6,
+              decoration:
+                  BoxDecoration(color: dotColor, shape: BoxShape.circle)),
           const SizedBox(width: 2),
           Text(text, style: PosterText.pill, maxLines: 1),
         ],
@@ -905,12 +886,16 @@ class _TicketFramePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TicketFramePainter old) =>
-      old.radius != radius || old.stacked != stacked || old.holeR != holeR || old.paperColor != paperColor;
+      old.radius != radius ||
+      old.stacked != stacked ||
+      old.holeR != holeR ||
+      old.paperColor != paperColor;
 }
 
 /// 票根内容裁剪（纸面路径 + 齿孔，局部坐标原点在卡片内缩 2.5 后）。
 class _TicketPaperClipper extends CustomClipper<Path> {
-  const _TicketPaperClipper({required this.radius, required this.holeR, required this.cardSize});
+  const _TicketPaperClipper(
+      {required this.radius, required this.holeR, required this.cardSize});
 
   final double radius;
   final double holeR;
@@ -926,9 +911,11 @@ class _TicketPaperClipper extends CustomClipper<Path> {
     );
     final holes = Path();
     for (double y = 6; y <= cardSize.height + 0.01; y += 12) {
-      holes.addOval(Rect.fromCircle(center: Offset(-b, y - b), radius: holeR + b));
+      holes.addOval(
+          Rect.fromCircle(center: Offset(-b, y - b), radius: holeR + b));
     }
-    return Path.combine(PathOperation.difference, Path()..addRRect(base), holes);
+    return Path.combine(
+        PathOperation.difference, Path()..addRRect(base), holes);
   }
 
   @override
@@ -953,29 +940,6 @@ class _Notch extends StatelessWidget {
   }
 }
 
-class _Tip extends StatelessWidget {
-  const _Tip();
-
-  @override
-  Widget build(BuildContext context) {
-    return const SizedBox(
-      height: 24,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          SizedBox(width: 22, child: PosterDashed(color: Poster.ink, thickness: 2, dash: 4, gap: 4)),
-          SizedBox(width: 7),
-          _WifiGlyph(size: 13, color: Poster.ink),
-          SizedBox(width: 7),
-          Text('同一 Wi-Fi 下自动发现房间', style: PosterText.label),
-          SizedBox(width: 7),
-          SizedBox(width: 22, child: PosterDashed(color: Poster.ink, thickness: 2, dash: 4, gap: 4)),
-        ],
-      ),
-    );
-  }
-}
-
 // ── 小图形 ──
 
 class _WifiGlyph extends StatelessWidget {
@@ -984,7 +948,8 @@ class _WifiGlyph extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: _WifiPainter(color));
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size(size, size), painter: _WifiPainter(color));
 }
 
 class _WifiPainter extends CustomPainter {
@@ -1004,19 +969,22 @@ class _WifiPainter extends CustomPainter {
     canvas.drawPath(
       Path()
         ..moveTo(3, 9)
-        ..arcToPoint(const Offset(21, 9), radius: const Radius.circular(13), clockwise: true),
+        ..arcToPoint(const Offset(21, 9),
+            radius: const Radius.circular(13), clockwise: true),
       p,
     );
     canvas.drawPath(
       Path()
         ..moveTo(6, 12.5)
-        ..arcToPoint(const Offset(18, 12.5), radius: const Radius.circular(8.5), clockwise: true),
+        ..arcToPoint(const Offset(18, 12.5),
+            radius: const Radius.circular(8.5), clockwise: true),
       p,
     );
     canvas.drawPath(
       Path()
         ..moveTo(9, 16)
-        ..arcToPoint(const Offset(15, 16), radius: const Radius.circular(4), clockwise: true),
+        ..arcToPoint(const Offset(15, 16),
+            radius: const Radius.circular(4), clockwise: true),
       p,
     );
     canvas.drawCircle(const Offset(12, 19.3), 1.3, Paint()..color = color);
@@ -1043,7 +1011,8 @@ class _StripePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _StripePainter old) => old.light != light || old.deep != deep;
+  bool shouldRepaint(covariant _StripePainter old) =>
+      old.light != light || old.deep != deep;
 }
 
 class _BarcodePainter extends CustomPainter {
@@ -1089,7 +1058,8 @@ class _ResumeStrip extends StatelessWidget {
               height: 36,
               decoration: PosterDecoration.tag(color: Poster.yellow),
               child: const Center(
-                child: PosterIcon(icon: Icons.history, size: 20, color: Poster.ink),
+                child: PosterIcon(
+                    icon: Icons.history, size: 20, color: Poster.ink),
               ),
             ),
             const SizedBox(width: 10),
@@ -1098,7 +1068,8 @@ class _ResumeStrip extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('上局未结束 · ${gameNameOf(record.gameId)}', style: PosterText.label),
+                  Text('上局未结束 · ${gameNameOf(record.gameId)}',
+                      style: PosterText.label),
                   const SizedBox(height: 2),
                   Text(
                     '${record.progressLabel}${players.isEmpty ? '' : ' · $players'}',
@@ -1126,7 +1097,8 @@ class _ResumeStrip extends StatelessWidget {
 // ── 交互 ──
 
 void _openRules(BuildContext context, String gameId) {
-  Navigator.of(context).push(MaterialPageRoute(builder: (_) => RulesPage(initialGame: gameId)));
+  Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => RulesPage(initialGame: gameId)));
 }
 
 /// 一级页底部导航：首页为常驻根路由（RootRouter），不替换根路由。
@@ -1200,7 +1172,8 @@ class _CreateGameDialog extends StatelessWidget {
             child: Container(
               decoration: PosterDecoration.panel(color: Poster.paper),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(Poster.radiusPanel - Poster.border),
+                borderRadius:
+                    BorderRadius.circular(Poster.radiusPanel - Poster.border),
                 child: Stack(
                   children: [
                     const Positioned.fill(
@@ -1224,20 +1197,25 @@ class _CreateGameDialog extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                      decoration: PosterDecoration.tag(color: Poster.yellow),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 7, vertical: 3),
+                                      decoration: PosterDecoration.tag(
+                                          color: Poster.yellow),
                                       child: Text(
                                         'CREATE ROOM',
-                                        style: PosterText.data.copyWith(fontSize: 10),
+                                        style: PosterText.data
+                                            .copyWith(fontSize: 10),
                                       ),
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
                                       '选择游戏',
-                                      style: PosterText.hero.copyWith(fontSize: 32, height: 1.0),
+                                      style: PosterText.hero
+                                          .copyWith(fontSize: 32, height: 1.0),
                                     ),
                                     const SizedBox(height: 4),
-                                    const Text('CHOOSE YOUR GAME', style: PosterText.cardEn),
+                                    const Text('CHOOSE YOUR GAME',
+                                        style: PosterText.cardEn),
                                   ],
                                 ),
                               ),
@@ -1305,7 +1283,8 @@ class _CreateGameDialog extends StatelessWidget {
                                 child: Align(
                                   alignment: Alignment.centerLeft,
                                   child: ConstrainedBox(
-                                    constraints: const BoxConstraints(maxWidth: 180),
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 180),
                                     child: Text(
                                       '点选游戏即可开房，等待同一 Wi-Fi 下的玩家加入。',
                                       style: PosterText.caption.copyWith(
@@ -1388,7 +1367,8 @@ class _DialogOption extends StatelessWidget {
                 children: [
                   Positioned.fill(
                     child: CustomPaint(
-                      painter: const _TicketFramePainter(radius: 12, holeR: 4.2, paperColor: Poster.cream),
+                      painter: const _TicketFramePainter(
+                          radius: 12, holeR: 4.2, paperColor: Poster.cream),
                     ),
                   ),
                   Positioned.fill(
@@ -1400,20 +1380,32 @@ class _DialogOption extends StatelessWidget {
                           SizedBox(
                             width: stubW,
                             child: ClipPath(
-                              clipper: _TicketPaperClipper(radius: 12, holeR: 4.2, cardSize: Size(cardW, cardH)),
+                              clipper: _TicketPaperClipper(
+                                  radius: 12,
+                                  holeR: 4.2,
+                                  cardSize: Size(cardW, cardH)),
                               child: Stack(
                                 children: [
                                   Positioned.fill(
-                                    child: CustomPaint(painter: _StripePainter(light: stripeLight, deep: stripeDeep)),
+                                    child: CustomPaint(
+                                        painter: _StripePainter(
+                                            light: stripeLight,
+                                            deep: stripeDeep)),
                                   ),
                                   Positioned.fill(
                                     child: Padding(
-                                      padding: const EdgeInsets.symmetric(vertical: 8),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 8),
                                       child: Column(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
-                                          Text(stubNo, style: PosterText.stubNo.copyWith(color: stubFg)),
-                                          Text(stubCode, style: PosterText.stubCode.copyWith(color: stubFg)),
+                                          Text(stubNo,
+                                              style: PosterText.stubNo
+                                                  .copyWith(color: stubFg)),
+                                          Text(stubCode,
+                                              style: PosterText.stubCode
+                                                  .copyWith(color: stubFg)),
                                           stubIcon,
                                         ],
                                       ),
@@ -1425,29 +1417,35 @@ class _DialogOption extends StatelessWidget {
                           ),
                           Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 10, 10, 10),
                               child: Row(
                                 children: [
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       children: [
                                         Text(
                                           title,
-                                          style: PosterText.cardTitle.copyWith(fontSize: 18),
+                                          style: PosterText.cardTitle
+                                              .copyWith(fontSize: 18),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
                                           en,
-                                          style: PosterText.cardEn.copyWith(fontSize: 11),
+                                          style: PosterText.cardEn
+                                              .copyWith(fontSize: 11),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                         const Spacer(),
-                                        PosterPill(text: players, dotColor: dotColor),
+                                        PosterPill(
+                                            text: players, dotColor: dotColor),
                                       ],
                                     ),
                                   ),
@@ -1475,10 +1473,21 @@ class _DialogOption extends StatelessWidget {
                     top: Poster.border,
                     bottom: Poster.border,
                     width: 2,
-                    child: PosterDashed(axis: Axis.vertical, color: Poster.ink, thickness: 2, dash: 4, gap: 4),
+                    child: PosterDashed(
+                        axis: Axis.vertical,
+                        color: Poster.ink,
+                        thickness: 2,
+                        dash: 4,
+                        gap: 4),
                   ),
-                  const Positioned(left: Poster.border + 57, top: Poster.border - 7, child: _DialogNotch()),
-                  const Positioned(left: Poster.border + 57, bottom: Poster.border - 7, child: _DialogNotch()),
+                  const Positioned(
+                      left: Poster.border + 57,
+                      top: Poster.border - 7,
+                      child: _DialogNotch()),
+                  const Positioned(
+                      left: Poster.border + 57,
+                      bottom: Poster.border - 7,
+                      child: _DialogNotch()),
                 ],
               ),
             ),

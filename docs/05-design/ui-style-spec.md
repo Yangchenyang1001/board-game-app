@@ -331,6 +331,13 @@
 - 不混用 emoji；不使用 Material 默认蓝色/紫色语义色；牌面/宝石/能力等**游戏内图标仍用旧贴图体系**。
 - 骰子、条码、缺口、印章等特殊图形由 CustomPainter 绘制（见 §4）。
 
+### 7.1 App 图标（2026-12-18 定稿）
+
+- 品牌：**摆局 · TableUp**；定稿采用概念 04「卡牌与骰子」的圆形主体，去掉外部橙色方底与圆点背景，保留 `#FFD21E` 黄圆底、`#141414` 墨线圆环、蓝色卡牌、红色骰子与硬投影。
+- 资产：`docs/05-design/logo/card-die-circle.png`，1024×1024 RGBA 透明底；可见圆环外接框 (99,99)–(925,925)，四角透明。源文件为 `docs/05-design/logo/card-die-circle.html`，说明见 `docs/05-design/logo/README.md`。
+- 用法：作为 app 图标 / 品牌标识直接使用；透明区域交给系统图标遮罩，不得再补橙色方底、圆角白框或外描边。带橙色背景的 `card-die.png` 只是选型源图，不是交付资产。
+- 边界：本轮只定稿设计资产与文档，平台 launcher icon 的导出与替换尚未接入。
+
 ---
 
 ## 8. 无障碍与可用性
@@ -352,6 +359,7 @@
 | 2.5D 骰子 + 逐帧掷骰动画 | `project/app/lib/ui/die_button.dart`（`DieButton`，`CustomPainter` + `Timer.periodic(75ms)` + 帧表） |
 | P1 首页 | `project/app/lib/ui/home_page.dart`（顶栏 / Hero / 主操作 / 分组标题 / 票据卡 / tip / 底部墨栏 / 背景 painter；令牌与装饰在 `lib/theme/poster_theme.dart`） |
 | 字体 | `project/app/assets/fonts/`：`STHUPO.TTF`（family `STHupo`）、`COOPBL.TTF`（`CooperBlack`）、`NotoSansSC-VF.ttf`（`NotoSansSC`）；在 `pubspec.yaml` 的 `fonts:` 声明 |
+| App 品牌图标（定稿） | `docs/05-design/logo/card-die-circle.png`（透明底圆徽章；说明见 `docs/05-design/logo/README.md`；launcher icon 尚未接入） |
 | 基准稿 | `docs/05-design/mockups/p1-home-v7/index.html`（可浏览器打开看动效/撕票）+ `sample-v7.png` / `sample-v7-rules.png` |
 | 通用页面壳层与组件 | `project/app/lib/ui/poster_ui.dart`（`PosterPageScaffold` / `PosterTopBar` / `PosterDock` / `PosterIconButton` / `PosterGlossButton` / `PosterButton` / `PosterMiniButton` / `PosterCard` / `PosterSection` / `PosterPill` / `PosterInput` / `ArtSlot`） |
 | 对局页头像 / 详情组件（v1.6） | `project/app/lib/ui/poster_ui.dart`（`CharacterAvatar` / `AthleteIconGrid` / `showAthleteDetail`；头像与奖杯走 `ArtSlot`） |
@@ -376,3 +384,4 @@
 | v1.4 | 2026-12-15 | §4.1 明确大厅/对局的「离开房间」统一为左上同一返回键，顶栏右侧只保留规则/设置；弹层统一纸面板+票券式选项卡；选择游戏弹窗按规范重做。 |
 | v1.5 | 2026-12-15 | 新增 §4.2 奶油反光按钮体系（墨/黄/奶油按钮三段渐变+奶油环+高光带）与对齐基准；§4.3 左缘锯齿邮票票根 + 叠票两层 + 去右缘圆孔/票根图标；§4.4 删除「规则」按钮、点卡片正文撕下右联 0.55s 后跳规则库（减少动态直接跳转），选择游戏弹窗游戏选项同步；§2 增补渐变令牌。落地：`poster_ui.dart`（PosterGlossButton/PosterIconButton glossy/PosterDock 渐变）、`home_page.dart`（锯齿票卡/撕票/弹窗）、`die_button.dart`（提示胶囊）。 |
 | v1.6 | 2026-12-15 | MA 对局页重设计：一屏原则、共享蛇形赛道板、硬币计分板、无中文可选/强制提示 + 头像介绍弹窗、双人局 8 人队伍；加入占位与禁止半透明色卡规则。 |
+| v1.7 | 2026-12-18 | 新增 §7.1 App 图标定稿：选定 04「卡牌与骰子」圆形主体，透明底资产 `docs/05-design/logo/card-die-circle.png`；§9 登记品牌图标映射。 |

@@ -40,7 +40,7 @@ class HostSession {
   // ---------- 建房 ----------
   String _newMatchId() => 'm${io.nowMs()}_${io.newId()}';
 
-  Room createRoom({required String hostNick, required String gameId, required int wsPort, String? roomName, required String connId, String hostUid = ''}) {
+  Room createRoom({required String hostNick, required String gameId, required int wsPort, String? roomName, required String connId, String hostUid = '', String hostAvatarId = kDefaultAvatarId, String hostColorId = kDefaultColorId}) {
     final hostId = io.newId();
     final r = Room(
       roomId: io.newId(),
@@ -50,7 +50,17 @@ class HostSession {
       wsPort: wsPort,
       createdAt: io.nowMs(),
     );
-    final host = Player(playerId: hostId, nickname: r.uniqueNick(hostNick), joinToken: io.newId(), seat: 0, isHost: true, uid: hostUid, lastHeartbeatMs: io.nowMs());
+    final host = Player(
+      playerId: hostId,
+      nickname: r.uniqueNick(hostNick),
+      joinToken: io.newId(),
+      seat: 0,
+      isHost: true,
+      uid: hostUid,
+      avatarId: hostAvatarId.trim().isEmpty ? kDefaultAvatarId : hostAvatarId.trim(),
+      colorId: hostColorId.trim().isEmpty ? kDefaultColorId : hostColorId.trim(),
+      lastHeartbeatMs: io.nowMs(),
+    );
     r.players.add(host);
     room = r;
     _bind(connId, hostId);
@@ -129,7 +139,18 @@ class HostSession {
     if (r.players.length >= r.maxPlayers) return _errConn(connId, ErrCode.roomFull);
     final nick = (p['nick'] as String?) ?? '玩家';
     final pid = io.newId();
-    final player = Player(playerId: pid, nickname: r.uniqueNick(nick), joinToken: io.newId(), seat: r.nextSeat(), uid: (p['uid'] as String?) ?? '', lastHeartbeatMs: io.nowMs());
+    final avatarId = (p['avatar_id'] as String?)?.trim() ?? '';
+    final colorId = (p['color_id'] as String?)?.trim() ?? '';
+    final player = Player(
+      playerId: pid,
+      nickname: r.uniqueNick(nick),
+      joinToken: io.newId(),
+      seat: r.nextSeat(),
+      uid: (p['uid'] as String?) ?? '',
+      avatarId: avatarId.isEmpty ? kDefaultAvatarId : avatarId,
+      colorId: colorId.isEmpty ? kDefaultColorId : colorId,
+      lastHeartbeatMs: io.nowMs(),
+    );
     r.players.add(player);
     _bind(connId, pid);
     io.sendTo(connId, Envelope(type: SMsg.joinOk, payload: {'join_token': player.joinToken, 'player_id': pid, 'lobby': r.lobbyJson()}));
@@ -244,6 +265,8 @@ class HostSession {
         return _ready(player, p);
       case CMsg.setNick:
         return _setNick(player, p);
+      case CMsg.setProfile:
+        return _setProfile(player, p);
       case CMsg.start:
         return _start(player);
       case CMsg.resume:
@@ -272,8 +295,20 @@ class HostSession {
   void _setNick(Player pl, Map<String, Object?> p) {
     final nick = (p['nick'] as String?) ?? '';
     if (nick.trim().isEmpty) return _err(pl.playerId, ErrCode.illegal, '昵称不能为空');
-    pl.nickname = room!.uniqueNick(nick);
+    pl.nickname = room!.uniqueNick(nick, exceptPlayerId: pl.playerId);
     _lobbyBroadcast();
+  }
+
+  void _setProfile(Player pl, Map<String, Object?> p) {
+    final nick = (p['nick'] as String?) ?? '';
+    if (nick.trim().isEmpty) return _err(pl.playerId, ErrCode.illegal, '昵称不能为空');
+    final avatarId = (p['avatar_id'] as String?)?.trim() ?? '';
+    final colorId = (p['color_id'] as String?)?.trim() ?? '';
+    pl.nickname = room!.uniqueNick(nick, exceptPlayerId: pl.playerId);
+    if (avatarId.isNotEmpty) pl.avatarId = avatarId;
+    if (colorId.isNotEmpty) pl.colorId = colorId;
+    _lobbyBroadcast();
+    if (room!.state != RoomState.lobby) _persist();
   }
 
   void _setRoomName(Player pl, Map<String, Object?> p) {

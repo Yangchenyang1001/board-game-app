@@ -863,6 +863,21 @@ void main() {
     }
   });
 
+  t('duel dice events carry each athlete seat', () {
+    final e = MaEngine(defs(length: 40));
+    var s = mkRace(e, teams: [['coach'], ['duelist']], positions: {'coach': 5, 'duelist': 5}, seed: 11, turnAthlete: 'coach');
+    s = MaSessionState.fromJson(s.toJson());
+    s.pending.add(MaPending('duel', 1, athlete: 'duelist', data: {'targets': ['coach'], 'skippable': true}));
+    s.flow = 'move_done';
+    final res = e.applyAction(s, seat: 1, type: 'duel', payload: {'target': 'coach'});
+    final dice = res.events.where((ev) => ev.kind == 'dice' && ev.data['duel'] == true).toList();
+    eq(dice.length, 2, 'two duel dice events');
+    eq(dice[0].data['seat'], 1, 'duelist seat');
+    eq(dice[0].data['athlete'], 'duelist');
+    eq(dice[1].data['seat'], 0, 'target seat');
+    eq(dice[1].data['athlete'], 'coach');
+  });
+
   // ===== 汇总 =====
   print('MA TESTS: pass=$_pass fail=$_fail');
   if (_failures.isNotEmpty) {

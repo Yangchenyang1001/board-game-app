@@ -46,6 +46,6 @@ class AppConfig {
   static const int debugApiPortRetries = 5;
 
   // App 信息
-  static const String appWorkName = '局域网桌游派对'; // TBD-6 正式名发布前定
+  static const String appWorkName = '摆局 TableUp';
   static const String appVersion = '0.1.0';
 }

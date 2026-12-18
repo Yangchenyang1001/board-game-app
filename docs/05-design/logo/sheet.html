@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "STHupo"; src: url("../../../project/app/assets/fonts/STHUPO.TTF"); }
+  @font-face { font-family: "CooperBlack"; src: url("../../../project/app/assets/fonts/COOPBL.TTF"); }
+  @font-face { font-family: "NotoSansSC"; src: url("../../../project/app/assets/fonts/NotoSansSC-VF.ttf"); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    width: 1720px; min-height: 980px; padding: 44px 48px 38px;
+    background: #F7F2E6; color: #141414; font-family: "NotoSansSC", sans-serif;
+    background-image: radial-gradient(#CC3E0A 2px, transparent 2.5px);
+    background-size: 34px 34px;
+  }
+  header { display: flex; align-items: flex-end; gap: 26px; padding: 0 4px 24px; border-bottom: 5px solid #141414; }
+  .brand { display: flex; align-items: baseline; gap: 18px; }
+  .brand .cn { font-family: "STHupo", "NotoSansSC", sans-serif; font-size: 86px; line-height: 0.9; letter-spacing: 4px; }
+  .brand .en { font-family: "CooperBlack", Georgia, serif; font-size: 42px; color: #1F44D9; }
+  .headnote { margin-left: auto; text-align: right; font-size: 21px; font-weight: 700; line-height: 1.5; }
+  .headnote span { display: inline-block; padding: 4px 12px; background: #FFD21E; border: 3px solid #141414; border-radius: 999px; margin-left: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; margin-top: 28px; }
+  .card {
+    background: #FBF7EC; border: 4px solid #141414; border-radius: 30px;
+    padding: 20px 20px 16px; box-shadow: 8px 10px 0 #141414;
+  }
+  .icon { width: 100%; aspect-ratio: 1 / 1; border-radius: 23%; border: 4px solid #141414; display: block; object-fit: cover; box-shadow: 5px 7px 0 rgba(20,20,20,0.25); }
+  .name { display: flex; align-items: baseline; gap: 10px; margin-top: 18px; }
+  .num { font-family: "CooperBlack", Georgia, serif; font-size: 20px; color: #FF5A1A; }
+  .cn { font-family: "STHupo", "NotoSansSC", sans-serif; font-size: 30px; letter-spacing: 1px; }
+  .en { font-family: "CooperBlack", Georgia, serif; font-size: 17px; color: #1F44D9; margin-left: auto; }
+  .desc { font-size: 19px; line-height: 1.45; margin: 8px 0 14px; min-height: 55px; font-weight: 500; }
+  .mini { display: flex; align-items: center; gap: 12px; padding-top: 10px; border-top: 2px dashed #141414; }
+  .mini img { border: 2px solid #141414; border-radius: 22%; display: block; }
+  .mini .label { margin-left: auto; font-size: 15px; font-weight: 700; color: #CC3E0A; line-height: 1.3; text-align: right; }
+  footer { margin-top: 24px; padding: 0 4px; font-size: 18px; font-weight: 600; display: flex; justify-content: space-between; gap: 24px; }
+  footer b { font-family: "STHupo"; font-weight: 400; font-size: 22px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="cn">摆局</div>
+    <div class="en">TableUp</div>
+  </div>
+  <div class="headnote">
+    App 图标概念 · 简单好认，一眼记得住<br>
+    <span>4 个方向</span><span>1024 × 1024</span><span>满版底图</span>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="card">
+    <img class="icon" src="dice-buddy.png" alt="Dice Buddy">
+    <div class="name"><span class="num">01</span><span class="cn">骰子伙伴</span><span class="en">Dice Buddy</span></div>
+    <div class="desc">一颗会笑的骰子，桌游的通用符号，最直接也最亲切。</div>
+    <div class="mini"><img src="dice-buddy.png" width="64" height="64" alt=""><img src="dice-buddy.png" width="40" height="40" alt=""><div class="label">64 / 40 px<br>识别预览</div></div>
+  </div>
+  <div class="card">
+    <img class="icon" src="t-up.png" alt="T-Up">
+    <div class="name"><span class="num">02</span><span class="cn">桌面向上</span><span class="en">T-Up</span></div>
+    <div class="desc">桌板横梁 + 向上箭头竖梁组成 T，藏着 TableUp 的双关。</div>
+    <div class="mini"><img src="t-up.png" width="64" height="64" alt=""><img src="t-up.png" width="40" height="40" alt=""><div class="label">64 / 40 px<br>识别预览</div></div>
+  </div>
+  <div class="card">
+    <img class="icon" src="pawn-pal.png" alt="Pawn Pal">
+    <div class="name"><span class="num">03</span><span class="cn">棋子伙伴</span><span class="en">Pawn Pal</span></div>
+    <div class="desc">戴白手套的棋子小老板，招手迎客，适合做长期角色。</div>
+    <div class="mini"><img src="pawn-pal.png" width="64" height="64" alt=""><img src="pawn-pal.png" width="40" height="40" alt=""><div class="label">64 / 40 px<br>识别预览</div></div>
+  </div>
+  <div class="card">
+    <img class="icon" src="card-die.png" alt="Card & Die">
+    <div class="name"><span class="num">04</span><span class="cn">卡牌与骰子</span><span class="en">Card &amp; Die</span></div>
+    <div class="desc">一张牌加一颗骰，最经典的开局组合，稳重又有戏。</div>
+    <div class="mini"><img src="card-die.png" width="64" height="64" alt=""><img src="card-die.png" width="40" height="40" alt=""><div class="label">64 / 40 px<br>识别预览</div></div>
+  </div>
+</div>
+
+<footer>
+  <div><b>统一语言</b>　粗墨线 / 有限色 / 硬投影 / 圆角厚涂 —— 新狂野主义 × 橡皮管</div>
+  <div>图标留白充足，可直接适配系统圆角裁切</div>
+</footer>
+</body>
+</html>

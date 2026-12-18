@@ -13,6 +13,7 @@ class CMsg {
   // 大厅意图（走 action 通道，kind 区分）
   static const ready = 'ready';
   static const setNick = 'set_nick';
+  static const setProfile = 'set_profile';
   static const start = 'start';
   static const resume = 'resume';
   static const rematch = 'rematch';

@@ -9,6 +9,7 @@ import '../common/errors.dart';
 import '../common/events.dart';
 import '../common/rng.dart';
 import '../common/schema.dart';
+import 'sd_action_rules.dart';
 import 'sd_state.dart';
 
 /// 5×5 螺旋路径（中心 12 起，右→上→左→下 顺时针外扩）。
@@ -184,12 +185,19 @@ class SdEngine {
       }
       want.add(tc);
     }
-    // 盘上逐色取 1（按螺旋序找第一个该色位置）
+    // 整批先核对盘面同色数量，避免扣了部分筹码后再失败留下半完成状态。
+    final need = <TokenColor, int>{};
+    for (final tc in want) {
+      need[tc] = (need[tc] ?? 0) + 1;
+    }
+    for (final e in need.entries) {
+      final onBoard = s.market.board.where((t) => t == e.key).length;
+      if (onBoard < e.value) {
+        throw IllegalAction('E_ILLEGAL', '盘上没有足够的 ${e.key.name}');
+      }
+    }
     for (final tc in want) {
       final idx = _findOnBoard(s, tc);
-      if (idx < 0) {
-        throw IllegalAction('E_ILLEGAL', '盘上没有 ${tc.name}');
-      }
       s.market.board[idx] = null;
       s.me.addToken(tc);
     }
@@ -256,8 +264,12 @@ class SdEngine {
   }
 
   bool _canReserve(SdSessionState s) {
-    if (s.me.reserved.length >= defs.config.reserveLimit) return false;
-    return _findOnBoard(s, TokenColor.gold) >= 0;
+    return SdActionRules.checkReserve(
+          reservedCount: s.me.reserved.length,
+          goldOnBoard: _findOnBoard(s, TokenColor.gold) >= 0,
+          limit: defs.config.reserveLimit,
+        ) ==
+        SdReserveBlock.none;
   }
 
   bool _canBuy(SdSessionState s) {
@@ -274,16 +286,12 @@ class SdEngine {
   }
 
   bool _affordable(SdSessionState s, SdBoardState b, SdCardDef def) {
-    if (def.isJoker && !_hasBonusHost(b)) return false;
-    final bonuses = b.bonuses(defs);
-    var goldNeed = 0;
-    for (final e in def.cost.entries) {
-      final disc = e.key.isDiscountable ? (bonuses[e.key] ?? 0) : 0;
-      final need = (e.value - disc).clamp(0, e.value);
-      final have = b.tokenCount(e.key);
-      if (have < need) goldNeed += need - have;
-    }
-    return goldNeed <= b.tokenCount(TokenColor.gold);
+    return SdActionRules.checkPurchase(
+      def: def,
+      tokens: b.tokens,
+      bonuses: b.bonuses(defs),
+      hasBonusHost: _hasBonusHost(b),
+    ).allowed;
   }
 
   bool _hasBonusHost(SdBoardState b) {
@@ -299,43 +307,12 @@ class SdEngine {
   void _takeTokens(
       SdSessionState s, Map<String, Object?> p, List<GameEvent> ev) {
     final pos = (p['positions'] as List?)?.cast<int>() ?? [];
-    if (pos.isEmpty || pos.length > 3) {
-      throw const IllegalAction('E_ILLEGAL', '拿取数量须为 1–3 枚');
-    }
-    if (pos.toSet().length != pos.length) {
-      throw const IllegalAction('E_ILLEGAL', '位置重复');
-    }
-    for (final i in pos) {
-      if (i < 0 || i >= 25) {
-        throw const IllegalAction('E_ILLEGAL', '位置越界');
-      }
-      final c = s.market.board[i];
-      if (c == null) {
-        throw const IllegalAction('E_ILLEGAL', '不能拿空位');
-      }
-      if (c == TokenColor.gold) {
-        throw const IllegalAction('E_ILLEGAL', '拿取行动不能拿黄金');
-      }
-    }
-    // 直线相邻校验（横/竖/斜）
-    if (pos.length > 1) {
-      final sorted = [...pos]..sort((a, b) {
-          final ra = a ~/ 5, rb = b ~/ 5;
-          if (ra != rb) return ra.compareTo(rb);
-          return (a % 5).compareTo(b % 5);
-        });
-      final dr = (sorted[1] ~/ 5) - (sorted[0] ~/ 5);
-      final dc = (sorted[1] % 5) - (sorted[0] % 5);
-      if (dr.abs() > 1 || dc.abs() > 1 || (dr == 0 && dc == 0)) {
-        throw const IllegalAction('E_ILLEGAL', '必须相邻');
-      }
-      for (var k = 1; k < sorted.length; k++) {
-        final r1 = sorted[k - 1] ~/ 5, c1 = sorted[k - 1] % 5;
-        final r2 = sorted[k] ~/ 5, c2 = sorted[k] % 5;
-        if (r2 - r1 != dr || c2 - c1 != dc) {
-          throw const IllegalAction('E_ILLEGAL', '必须构成不间断直线');
-        }
-      }
+    final check = SdTokenRules.validateTake(
+      board: s.market.board,
+      positions: pos,
+    );
+    if (!check.allowed) {
+      throw IllegalAction('E_ILLEGAL', check.reason ?? '拿取不合法');
     }
     final taken = <TokenColor>[];
     for (final i in pos) {
@@ -361,11 +338,16 @@ class SdEngine {
 
   void _reserve(
       SdSessionState s, Map<String, Object?> p, List<GameEvent> ev) {
-    if (s.me.reserved.length >= defs.config.reserveLimit) {
+    final goldIdx = _findOnBoard(s, TokenColor.gold);
+    final block = SdActionRules.checkReserve(
+      reservedCount: s.me.reserved.length,
+      goldOnBoard: goldIdx >= 0,
+      limit: defs.config.reserveLimit,
+    );
+    if (block == SdReserveBlock.limit) {
       throw const IllegalAction('E_ILLEGAL', '预留已达上限 3 张');
     }
-    final goldIdx = _findOnBoard(s, TokenColor.gold);
-    if (goldIdx < 0) {
+    if (block == SdReserveBlock.noGold) {
       throw const IllegalAction('E_ILLEGAL', '盘上没有黄金，不能预留');
     }
     final source = p['source'] as String? ?? 'row';
@@ -527,16 +509,15 @@ class SdEngine {
         s.extraTurn = true;
         ev.add(GameEvent(Ev.ability, {'seat': s.turnSeat, 'kind': 'extra_turn'}));
       case SdAbility.gainToken:
-        // 拿 1 枚同色（joker 按所叠色）；盘上无则忽略
+        // 拿 1 枚同色（joker 按所叠色）；盘上无则忽略，否则由玩家选择位置。
         final color = s.me.effectiveColor(defs.card(_lastBought(s)), defs);
-        if (color != null) {
-          final idx = _findOnBoard(s, color);
-          if (idx >= 0) {
-            s.market.board[idx] = null;
-            s.me.addToken(color);
-            ev.add(GameEvent(Ev.ability,
-                {'seat': s.turnSeat, 'kind': 'gain_token', 'color': color.name}));
-          }
+        if (color != null && s.market.board.contains(color) && s.pending == null) {
+          s.pending = SdPending('gain_token_pick', {'color': color.name});
+          ev.add(GameEvent(Ev.abilityAsk, {
+            'seat': s.turnSeat,
+            'kind': 'gain_token_pick',
+            'color': color.name,
+          }));
         }
       case SdAbility.gainPrivilege:
         _grantPrivilege(s, s.turnSeat, ev);
@@ -561,13 +542,16 @@ class SdEngine {
 
   void _endCheck(SdSessionState s, List<GameEvent> ev) {
     s.turnStep = 'end_check';
-    // 第 2 步：王冠 3/6 → 选皇室（能力结算第 1 步已在 buy 内完成）
+    // 第 2 步：王冠 3/6 → 选皇室（能力结算第 1 步已在 buy 内完成）。
+    // 若能力已产生待决（偷取/选位），不能在此覆盖它，待其解决后再继续。
+    if (s.pending != null) return;
     _maybeRoyal(s, ev);
-    if (s.pending != null) return; // 等皇室/偷取待决
+    if (s.pending != null) return;
     _afterRoyal(s, ev);
   }
 
   void _maybeRoyal(SdSessionState s, List<GameEvent> ev) {
+    if (s.pending != null) return;
     final crowns = s.me.crowns(defs);
     for (final th in defs.config.royalThresholds) {
       if (s.prevCrowns < th && crowns >= th &&
@@ -618,17 +602,22 @@ class SdEngine {
           {'seat': s.turnSeat, 'condition': win}));
       return;
     }
-    // 换回合 / 再动
+    // 换回合 / 再动：extra_turn_active 标记当前这整个回合是否为额外回合
     final again = s.extraTurn;
     s.extraTurn = false;
+    s.extraTurnActive = again;
     s.refilledThisTurn = false;
     if (!again) {
       s.turnSeat = 1 - s.turnSeat;
     }
     s.turnStep = 'optional_privilege';
     s.prevCrowns = s.me.crowns(defs);
-    ev.add(GameEvent(Ev.turn,
-        {'seat': s.turnSeat, 'extra_turn': again, 'step': s.turnStep}));
+    ev.add(GameEvent(Ev.turn, {
+      'seat': s.turnSeat,
+      'extra_turn': again,
+      'extra_turn_active': s.extraTurnActive,
+      'step': s.turnStep,
+    }));
   }
 
   // ---------- 待决子行动 ----------
@@ -673,6 +662,27 @@ class SdEngine {
         _maybeRoyal(s, ev); // 理论上单回合至多触发一次，保险再查
         if (s.pending != null) return;
         _afterRoyal(s, ev);
+      case 'gain_token_pick':
+        if (type != 'gain_token_pick') {
+          throw const IllegalAction('E_ILLEGAL', '须先选择拿取的筹码位置');
+        }
+        final expect = TokenColor.parse(pending.data['color'] as String? ?? '');
+        final idx = (p['pos'] as num?)?.toInt() ?? -1;
+        if (idx < 0 ||
+            idx >= s.market.board.length ||
+            s.market.board[idx] != expect) {
+          throw const IllegalAction('E_ILLEGAL', '须选择指定颜色的盘面筹码');
+        }
+        s.market.board[idx] = null;
+        s.me.addToken(expect);
+        s.pending = null;
+        ev.add(GameEvent(Ev.ability, {
+          'seat': seat,
+          'kind': 'gain_token',
+          'color': expect.name,
+          'pos': idx,
+        }));
+        _continueEndCheck(s, ev);
       case 'discard':
         if (type != 'discard') {
           throw const IllegalAction('E_ILLEGAL', '须先弃筹码到 10 枚');

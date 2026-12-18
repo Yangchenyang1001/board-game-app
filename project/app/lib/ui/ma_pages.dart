@@ -564,7 +564,15 @@ class _MaRaceState extends State<_MaRace> {
     }
     if (roll != null && roll != _baseRoll) {
       _diceValue = roll;
-      _diceLabel = '${_nick(store, turn ?? 0)} 掷出 $roll 点';
+      String? feedDice;
+      for (var i = store.eventFeed.length - 1; i >= 0; i--) {
+        if (store.eventFeed[i].kind == 'dice') {
+          feedDice = store.eventFeed[i].text;
+          break;
+        }
+      }
+      _diceLabel = feedDice ??
+          (turn == null ? '掷出 $roll 点' : '${_nick(store, turn)} 掷出 $roll 点');
       _diceTick++;
       evs.add(MaRaceEvent(_diceLabel!, Icons.casino_outlined, dice: true));
     }

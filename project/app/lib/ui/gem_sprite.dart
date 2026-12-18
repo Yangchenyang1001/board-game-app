@@ -13,7 +13,7 @@ const Map<String, String> _kGemNames = {
   'blue': '蓝宝石',
   'green': '祖母绿',
   'red': '红宝石',
-  'black': '玛瑙',
+  'black': '黑宝石',
   'gold': '黄金',
   'pearl': '珍珠',
 };
@@ -34,7 +34,8 @@ class GemSprite extends StatelessWidget {
   final String color;
   final double size;
   final bool badge;
-  const GemSprite({super.key, required this.color, this.size = 24, this.badge = false});
+  const GemSprite(
+      {super.key, required this.color, this.size = 24, this.badge = false});
 
   @override
   Widget build(BuildContext context) {
@@ -54,32 +55,72 @@ class GemSprite extends StatelessWidget {
   }
 }
 
-/// 卡面：真 PNG 优先（BoxFit.cover），缺图回退占位卡面。
+/// 卡图有效画面纵向范围：源图 300×420，上下奶油白带占 y=64..356，
+/// 有效区高 292，故铺满卡片时按 420/292 放大并从中心裁掉白带与两侧。
+const double _kCardArtContentScale = 420 / 292;
+
+/// 卡面：真 PNG 优先（裁掉上下白带后铺满），缺图回退占位卡面。
 /// 占位卡面 = 奶油底 + 墨边 + 居中大宝石（bonus 色，无 bonus 按等级 L1→green/L2→blue/L3→red）
 /// + 左下 L$level + 右上「占位」角标。
-class SdCardArt extends StatelessWidget {
+class SdCardArt extends StatefulWidget {
   final String cardId;
   final int level;
   final String? bonusColor;
   final double width;
   final double height;
-  const SdCardArt({super.key, required this.cardId, required this.level, this.bonusColor, this.width = 64, this.height = 72});
+  const SdCardArt(
+      {super.key,
+      required this.cardId,
+      required this.level,
+      this.bonusColor,
+      this.width = 64,
+      this.height = 72});
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-        'assets/art/sd/cards/$cardId.png',
-        width: width,
-        height: height,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _placeholderCard(),
-      );
+  State<SdCardArt> createState() => _SdCardArtState();
+}
+
+class _SdCardArtState extends State<SdCardArt> {
+  bool _failed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_failed) return _placeholderCard();
+    return SizedBox(
+      width: widget.width,
+      height: widget.height,
+      child: ClipRect(
+        child: Transform.scale(
+          scale: _kCardArtContentScale,
+          alignment: Alignment.center,
+          child: Image.asset(
+            'assets/art/sd/cards/${widget.cardId}.png',
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && !_failed) {
+                  setState(() => _failed = true);
+                }
+              });
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _placeholderCard() {
-    final gem = bonusColor ?? (level >= 3 ? 'red' : level == 2 ? 'blue' : 'green');
+    final gem = widget.bonusColor ??
+        (widget.level >= 3
+            ? 'red'
+            : widget.level == 2
+                ? 'blue'
+                : 'green');
     return LayoutBuilder(builder: (context, cons) {
       // Expanded 等紧约束下用实际尺寸；松约束（如弹窗预览）用 width/height 参数。
-      final w = cons.hasTightWidth ? cons.maxWidth : width;
-      final h = cons.hasTightHeight ? cons.maxHeight : height;
+      final w = cons.hasTightWidth ? cons.maxWidth : widget.width;
+      final h = cons.hasTightHeight ? cons.maxHeight : widget.height;
       final gemSize = (w < h ? w : h) * 0.5;
       return Container(
         width: w,
@@ -95,8 +136,9 @@ class SdCardArt extends StatelessWidget {
             left: 3,
             bottom: 1,
             child: Text(
-              'L$level',
-              style: PosterText.stubNo.copyWith(fontSize: 10, color: Poster.ink, height: 1.1),
+              'L${widget.level}',
+              style: PosterText.stubNo
+                  .copyWith(fontSize: 10, color: Poster.ink, height: 1.1),
             ),
           ),
           Positioned(right: 2, top: 2, child: _placeholderBadge()),
@@ -116,7 +158,8 @@ Widget _placeholderBadge() => Container(
       ),
       child: Text(
         '占位',
-        style: PosterText.stubNo.copyWith(fontSize: 9, color: Poster.ink, height: 1.1),
+        style: PosterText.stubNo
+            .copyWith(fontSize: 9, color: Poster.ink, height: 1.1),
       ),
     );
 
@@ -162,14 +205,26 @@ class _GemPainter extends CustomPainter {
       return path..close();
     }
 
-    void fill(List<Offset> pts, Color c) => canvas.drawPath(poly(pts), Paint()..color = c);
+    void fill(List<Offset> pts, Color c) =>
+        canvas.drawPath(poly(pts), Paint()..color = c);
 
     switch (color) {
       case 'white': // 钻石明亮式：五角轮廓 + 台面/冠部/亭部切面
-        final o = [p(0.22, 0.16), p(0.78, 0.16), p(0.96, 0.42), p(0.50, 0.95), p(0.04, 0.42)];
+        final o = [
+          p(0.22, 0.16),
+          p(0.78, 0.16),
+          p(0.96, 0.42),
+          p(0.50, 0.95),
+          p(0.04, 0.42)
+        ];
         fill(o, base);
         fill([p(0.04, 0.42), p(0.96, 0.42), p(0.50, 0.95)], dark); // 亭部压暗
-        final table = [p(0.32, 0.26), p(0.68, 0.26), p(0.78, 0.42), p(0.22, 0.42)];
+        final table = [
+          p(0.32, 0.26),
+          p(0.68, 0.26),
+          p(0.78, 0.42),
+          p(0.22, 0.42)
+        ];
         fill(table, light); // 台面提亮
         canvas.drawPath(poly(table), facet);
         for (final pair in [
@@ -221,8 +276,22 @@ class _GemPainter extends CustomPainter {
               ..strokeCap = StrokeCap.round);
         canvas.drawCircle(c, r, outline);
       default: // 其余（blue/green/red/black）：六角祖母绿切工
-        final o = [p(0.30, 0.07), p(0.70, 0.07), p(0.95, 0.50), p(0.70, 0.93), p(0.30, 0.93), p(0.05, 0.50)];
-        final t = [p(0.40, 0.28), p(0.60, 0.28), p(0.72, 0.50), p(0.60, 0.72), p(0.40, 0.72), p(0.28, 0.50)];
+        final o = [
+          p(0.30, 0.07),
+          p(0.70, 0.07),
+          p(0.95, 0.50),
+          p(0.70, 0.93),
+          p(0.30, 0.93),
+          p(0.05, 0.50)
+        ];
+        final t = [
+          p(0.40, 0.28),
+          p(0.60, 0.28),
+          p(0.72, 0.50),
+          p(0.60, 0.72),
+          p(0.40, 0.72),
+          p(0.28, 0.50)
+        ];
         fill(o, base);
         fill([o[0], o[1], t[1], t[0]], light); // 顶亮切面
         fill([o[3], o[4], t[4], t[3]], dark); // 底暗切面

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  html,body { margin:0; width:1024px; height:1024px; overflow:hidden; background:#FF5A1A; }
+  svg { display:block; width:1024px; height:1024px; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <pattern id="dots" width="34" height="34" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="3.2" fill="#141414" opacity="0.12"/>
+    </pattern>
+    <pattern id="dotsSun" width="30" height="30" patternUnits="userSpaceOnUse">
+      <circle cx="9" cy="9" r="3" fill="#CC3E0A" opacity="0.16"/>
+    </pattern>
+  </defs>
+
+  <rect width="1024" height="1024" fill="#FF5A1A"/>
+  <rect width="1024" height="1024" fill="url(#dots)"/>
+
+  <!-- warm spotlight behind the die -->
+  <circle cx="512" cy="512" r="392" fill="#FFD21E"/>
+  <circle cx="512" cy="512" r="392" fill="url(#dotsSun)"/>
+  <circle cx="512" cy="512" r="392" fill="none" stroke="#141414" stroke-width="26"/>
+
+  <g transform="rotate(-7 512 512)">
+    <!-- hard comic shadow -->
+    <rect x="182" y="182" width="660" height="660" rx="112" transform="translate(28,34)" fill="#141414"/>
+    <!-- die body -->
+    <rect x="182" y="182" width="660" height="660" rx="112" fill="#FBF7EC" stroke="#141414" stroke-width="34"/>
+    <!-- top-left shine -->
+    <path d="M258 286 Q306 236 390 226" fill="none" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round" opacity="0.9"/>
+
+    <!-- corner pips -->
+    <g fill="#FF2D2D" stroke="#141414" stroke-width="14">
+      <circle cx="318" cy="318" r="48"/>
+      <circle cx="706" cy="318" r="48"/>
+      <circle cx="318" cy="706" r="48"/>
+      <circle cx="706" cy="706" r="48"/>
+    </g>
+    <g fill="#FFFFFF" opacity="0.45">
+      <circle cx="304" cy="304" r="12"/>
+      <circle cx="692" cy="304" r="12"/>
+      <circle cx="304" cy="692" r="12"/>
+      <circle cx="692" cy="692" r="12"/>
+    </g>
+
+    <!-- eyes -->
+    <g>
+      <ellipse cx="424" cy="430" rx="66" ry="86" fill="#FFFDF5" stroke="#141414" stroke-width="26"/>
+      <ellipse cx="600" cy="430" rx="66" ry="86" fill="#FFFDF5" stroke="#141414" stroke-width="26"/>
+      <g transform="translate(444 442) rotate(-35)">
+        <path d="M0 0 L30 -25 A40 40 0 1 1 30 25 Z" fill="#141414"/>
+      </g>
+      <g transform="translate(620 442) rotate(-35)">
+        <path d="M0 0 L30 -25 A40 40 0 1 1 30 25 Z" fill="#141414"/>
+      </g>
+    </g>
+
+    <!-- rosy cheeks -->
+    <circle cx="336" cy="574" r="38" fill="#FF5A1A" opacity="0.34"/>
+    <circle cx="688" cy="574" r="38" fill="#FF5A1A" opacity="0.34"/>
+
+    <!-- big rubber-hose smile -->
+    <path d="M398 590 Q512 708 626 590" fill="none" stroke="#141414" stroke-width="32" stroke-linecap="round"/>
+    <path d="M430 624 Q512 692 594 624" fill="none" stroke="#FFFDF5" stroke-width="10" stroke-linecap="round" opacity="0.55"/>
+  </g>
+</svg>
+</body>
+</html>

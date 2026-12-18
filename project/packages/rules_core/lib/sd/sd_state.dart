@@ -191,7 +191,7 @@ class SdMarketState {
 
 /// 待决子行动（阻塞回合推进，直到对应行动提交）。
 class SdPending {
-  final String type; // joker_host / royal_pick / discard / steal_pick
+  final String type; // joker_host / royal_pick / discard / steal_pick / gain_token_pick
   final Map<String, Object?> data;
   const SdPending(this.type, [this.data = const {}]);
   Map<String, Object?> toJson() => {'type': type, 'data': data};
@@ -212,7 +212,8 @@ class SdSessionState {
   List<SdBoardState> boards; // [seat0, seat1]
   SdMarketState market;
   SdPending? pending;
-  bool extraTurn; // 本回合触发再动
+  bool extraTurn; // 本回合购买到「再动」，下个回合由当前玩家继续
+  bool extraTurnActive; // 当前整个回合是额外回合（界面常驻徽章）
   bool refilledThisTurn;
   int prevCrowns; // 本回合强制行动前王冠数（皇室触发判定）
   List<String> log; // 结算链文本（广播用）
@@ -230,6 +231,7 @@ class SdSessionState {
     required this.market,
     this.pending,
     this.extraTurn = false,
+    this.extraTurnActive = false,
     this.refilledThisTurn = false,
     this.prevCrowns = 0,
     List<String>? log,
@@ -252,6 +254,7 @@ class SdSessionState {
         'market': market.toJson(),
         'pending': pending?.toJson(),
         'extra_turn': extraTurn,
+        'extra_turn_active': extraTurnActive,
         'refilled_this_turn': refilledThisTurn,
         'prev_crowns': prevCrowns,
         'log': log,
@@ -276,6 +279,7 @@ class SdSessionState {
             ? null
             : SdPending.fromJson((j['pending'] as Map).cast<String, Object?>()),
         extraTurn: j['extra_turn'] as bool? ?? false,
+        extraTurnActive: j['extra_turn_active'] as bool? ?? false,
         refilledThisTurn: j['refilled_this_turn'] as bool? ?? false,
         prevCrowns: (j['prev_crowns'] as num?)?.toInt() ?? 0,
         log: (j['log'] as List?)?.cast<String>() ?? [],
@@ -295,6 +299,8 @@ class SdSessionState {
     marketJson.remove('bag');
     marketJson.remove('decks');
     marketJson['deck_remaining'] = market.deckRemaining;
+    marketJson['bag_remaining'] = market.bagTotal;
+    marketJson['can_refill'] = market.bagTotal > 0;
     j.remove('rng');
     return j;
   }

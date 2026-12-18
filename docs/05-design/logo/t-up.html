@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  html,body { margin:0; width:1024px; height:1024px; overflow:hidden; background:#FFD21E; }
+  svg { display:block; width:1024px; height:1024px; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <pattern id="dots" width="34" height="34" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="3.2" fill="#CC3E0A" opacity="0.20"/>
+    </pattern>
+  </defs>
+
+  <rect width="1024" height="1024" fill="#FFD21E"/>
+  <rect width="1024" height="1024" fill="url(#dots)"/>
+
+  <!-- table top: the crossbar of the T -->
+  <rect x="160" y="292" width="704" height="180" rx="64" transform="translate(24,28)" fill="#CC3E0A"/>
+  <rect x="160" y="292" width="704" height="180" rx="64" fill="#1F44D9" stroke="#141414" stroke-width="32"/>
+  <path d="M218 342 H806" fill="none" stroke="#FBF7EC" stroke-width="16" stroke-linecap="round" opacity="0.35"/>
+
+  <!-- arrow pointing up through the table: the stem of the T -->
+  <g>
+    <path d="M512 180 L680 405 L575 405 L575 842 L449 842 L449 405 L344 405 Z"
+          transform="translate(24,28)" fill="#CC3E0A"/>
+    <path d="M512 180 L680 405 L575 405 L575 842 L449 842 L449 405 L344 405 Z"
+          fill="#FBF7EC" stroke="#141414" stroke-width="32" stroke-linejoin="round"/>
+    <!-- arrow face: keeps the mark friendly and readable at tiny sizes -->
+    <circle cx="493" cy="352" r="15" fill="#141414"/>
+    <circle cx="546" cy="352" r="15" fill="#141414"/>
+    <path d="M478 393 Q512 426 546 393" fill="none" stroke="#141414" stroke-width="16" stroke-linecap="round"/>
+  </g>
+
+  <!-- a die perched on the table top -->
+  <g transform="translate(790 292) rotate(10)">
+    <rect x="-82" y="-82" width="164" height="164" rx="32" transform="translate(18,22)" fill="#141414"/>
+    <rect x="-82" y="-82" width="164" height="164" rx="32" fill="#FF2D2D" stroke="#141414" stroke-width="26"/>
+    <g fill="#FBF7EC">
+      <circle cx="-38" cy="-38" r="19"/>
+      <circle cx="0" cy="0" r="19"/>
+      <circle cx="38" cy="38" r="19"/>
+    </g>
+  </g>
+</svg>
+</body>
+</html>

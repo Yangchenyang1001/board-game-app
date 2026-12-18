@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P1 首页 v8 · 双面公告栏</title>
+<style>
+  @font-face{font-family:"NotoSC";src:url("fonts/NotoSansSC-VF.ttf") format("truetype");font-weight:100 900;font-display:block}
+  @font-face{font-family:"STHupo";src:url("fonts/STHUPO.TTF") format("truetype");font-weight:400 900;font-display:block}
+  @font-face{font-family:"CooperBlack";src:url("fonts/COOPBL.TTF") format("truetype");font-weight:400 900;font-display:block}
+  :root{
+    --orange:#FF5A1A;--paper:#F7F2E6;--cream:#FBF7EC;--ink:#141414;
+    --yellow:#FFD21E;--yellowD:#F2BE08;--blue:#1F44D9;--blueD:#1736B8;--red:#FF2D2D;--accent:#CC3E0A;
+    --display:"NotoSC","Noto Sans SC","Microsoft YaHei",sans-serif;
+    --title:"STHupo","NotoSC",sans-serif;
+    --data:"CooperBlack","Arial Black",sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  html,body{margin:0;width:1200px;height:900px;overflow:hidden}
+  body{padding:24px;background:#E9E2D3;font-family:var(--display);color:var(--ink);
+    background-image:radial-gradient(rgba(20,20,20,.07) 1px,transparent 1px);background-size:16px 16px}
+  .sheet{display:flex;gap:26px;align-items:flex-start;width:1128px;margin:0 auto}
+  .col{display:flex;flex-direction:column;gap:10px;flex:none;width:375px}
+  .col.spec{width:326px;gap:12px}
+  .cap{display:flex;align-items:center;gap:8px;font-family:var(--title);font-size:16px;line-height:24px;white-space:nowrap}
+  .cap .num{background:var(--ink);color:var(--cream);font-family:var(--data);font-size:11px;line-height:1;padding:5px 7px;border-radius:6px;letter-spacing:.05em}
+
+  /* ── 手机 ── */
+  .phone{position:relative;width:375px;height:812px;display:flex;flex-direction:column;padding:14px 24px 0;overflow:hidden;
+    background:#F35A1E url("../../../../project/app/assets/art/backgrounds/home.png") center/cover no-repeat;color:var(--ink);font-family:var(--display)}
+  .phone::after{content:"";position:absolute;inset:0;z-index:20;pointer-events:none;opacity:.10;mix-blend-mode:multiply;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");background-size:160px 160px}
+  .phone>*{position:relative;z-index:1}
+
+  .topbar{flex:0 0 42px;height:42px;display:flex;align-items:center;justify-content:space-between}
+  .lan-tag{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;background:var(--ink);color:var(--cream);border:2.5px solid var(--ink);border-radius:8px;font-size:12px;font-weight:800;letter-spacing:.5px;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(251,247,236,.28),0 0 0 1.5px rgba(251,247,236,.85),2px 2.5px 0 rgba(20,20,20,.9)}
+  .lan-dot{width:7px;height:7px;border-radius:50%;background:var(--red);flex:none}
+  .lan-tag svg{width:15px;height:15px;flex:none}
+  .mute{appearance:none;padding:0;width:34px;height:34px;display:grid;place-items:center;background:var(--cream);color:var(--ink);border:2.5px solid var(--ink);border-radius:9px;box-shadow:0 0 0 1.5px var(--cream),2.5px 3px 0 1.5px var(--ink),inset 0 2px 0 #fff;cursor:pointer}
+  .mute svg{width:18px;height:18px}
+
+  /* ── Hero：双面公告牌 ── */
+  .hero{position:relative;flex:0 0 232px;height:232px;margin-top:4px;display:flex;align-items:flex-start;justify-content:center;background:transparent;border:0;border-radius:0;box-shadow:none}
+  .board-slot{position:relative;flex:none;width:306px;height:214px;margin-top:10px;display:flex;align-items:center;justify-content:center}
+  .board-stage{position:relative;width:212px;height:148px;flex:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transform:rotate(-1.4deg) scale(1.4434);outline:none}
+  .board-stage:focus-visible{outline:2.5px solid var(--blue);outline-offset:4px;border-radius:10px}
+  .board-3d{position:relative;width:100%;height:100%;perspective:900px;z-index:1;background:transparent}
+  .board-inner{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .56s cubic-bezier(.2,.72,.24,1);background:transparent}
+  .board-stage.is-back .board-inner{transform:rotateY(180deg)}
+  .board-face{position:absolute;inset:0;display:block;overflow:visible;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;backface-visibility:hidden;-webkit-backface-visibility:hidden;isolation:isolate}
+  .board-face::before{display:none}
+  .board-back{transform:rotateY(180deg)}
+  .board-depth{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible;pointer-events:none;z-index:-1;transform:translate(4.5px,5px)}
+  .board-wood{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible;pointer-events:none;z-index:0;filter:drop-shadow(2px 2px 0 var(--ink))}
+  .sprite{position:absolute;width:0;height:0;overflow:hidden}
+
+  .notice-sheet,.party-sheet{position:absolute;left:21px;right:21px;top:14px;bottom:10px;display:flex;flex-direction:column;border:2.5px solid var(--ink);border-radius:0;box-shadow:3px 3.5px 0 var(--ink);isolation:isolate}
+  .notice-sheet{padding:5px 8px 5px;background:#FFFDF5;transform:rotate(-1.2deg) translateY(-1px)}
+  .notice-sheet::before{content:"";position:absolute;right:3px;top:3px;width:52px;height:52px;border-radius:50%;pointer-events:none;z-index:-1;
+    background:radial-gradient(circle,rgba(255,90,26,.24) 1.2px,transparent 1.5px) 0 0/6px 6px;transform:rotate(10deg)}
+  .notice-top{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;line-height:1}
+  .notice-tag{display:inline-flex;align-items:center;padding:2px 5px;background:var(--ink);color:var(--cream);border-radius:2px;font-size:8.5px;font-weight:800;letter-spacing:.08em}
+  .notice-no{font-family:var(--data);font-size:6.8px;letter-spacing:.05em;color:#6B5A46;white-space:nowrap}
+  .board-logo{position:relative;z-index:1;margin-top:2px;margin-left:0;font-family:var(--title);font-size:50px;line-height:.86;letter-spacing:1px;color:var(--ink);text-shadow:2.5px 2.5px 0 var(--yellow);white-space:nowrap}
+  .notice-stamp{position:absolute;right:3px;top:22px;z-index:1;width:32px;height:32px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid var(--accent);border-radius:50%;color:var(--accent);font-size:9.5px;line-height:1.05;font-weight:900;letter-spacing:.08em;transform:rotate(-12deg);opacity:.9}
+  .notice-stamp i{font-style:normal;font-family:var(--data);font-size:5.8px;font-weight:400;letter-spacing:.02em}
+  .notice-sub{position:relative;z-index:1;margin-top:3px;font-size:9.5px;line-height:1.2;font-weight:800;letter-spacing:.02em;color:#6B533B;white-space:nowrap}
+  .spark{position:absolute;z-index:1;font-size:10px;line-height:1;color:var(--orange);pointer-events:none}
+  .spark-a{right:6px;top:10px;color:var(--accent)}
+  .spark-b{right:42px;top:28px;font-size:7px;color:var(--blue)}
+  .board-row{position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:4px;margin-top:auto}
+  .en-sticker{display:inline-block;padding:2px 6px;font-family:var(--data);font-size:16px;line-height:1;letter-spacing:.2px;color:var(--ink);background:var(--yellow);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);transform:rotate(-2deg);white-space:nowrap}
+  .flip-cue{position:absolute;top:4px;right:6px;z-index:5;display:inline-flex;align-items:center;gap:3px;font-size:11px;line-height:1;font-weight:900;letter-spacing:.02em;color:var(--ink);white-space:nowrap;transform:rotate(-3deg);pointer-events:none;text-shadow:0 1px 0 rgba(255,255,255,.35)}
+  .flip-cue svg{width:12px;height:12px;flex:none}
+
+  .tape{position:absolute;z-index:3;width:32px;height:10px;background:repeating-linear-gradient(45deg,#FF9A66 0 2.5px,#FFD21E 2.5px 5px);border:1.5px solid var(--ink);box-shadow:1.5px 1.5px 0 var(--ink);pointer-events:none}
+  .tape-tl{left:-10px;top:-6px;transform:rotate(-30deg)}
+  .tape-br{right:-10px;bottom:-6px;transform:rotate(-30deg)}
+  .tape.blue{background:repeating-linear-gradient(45deg,#4F70E8 0 2.5px,#BFD0FF 2.5px 5px)}
+
+  .party-sheet{padding:10px 8px 5px;background:#FFD21E;transform:rotate(1.1deg) translateY(1px)}
+  .party-sheet::before{content:"";position:absolute;left:0;bottom:0;width:70px;height:60px;border-radius:50%;pointer-events:none;z-index:-1;
+    background:radial-gradient(circle,rgba(20,20,20,.18) 1.3px,transparent 1.6px) 0 0/6.5px 6.5px;transform:rotate(-10deg)}
+  .bunting{position:absolute;left:5px;right:5px;top:0;height:9px;z-index:1;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+  .bunting::before{content:"";position:absolute;left:0;right:0;top:0;height:1.3px;background:rgba(20,20,20,.5)}
+  .bunting i{width:0;height:0;border-left:3.6px solid transparent;border-right:3.6px solid transparent;border-top:6.2px solid var(--ink);margin-top:1px}
+  .bunting i:nth-child(2n){border-top-color:var(--orange)}
+  .bunting i:nth-child(3n){border-top-color:var(--blue)}
+  .party-top{position:relative;z-index:1;display:flex;align-items:center;justify-content:flex-end;gap:4px}
+  .back-kicker{position:relative;z-index:1;font-size:8.2px;line-height:1.1;font-weight:800;letter-spacing:.1em;color:rgba(20,20,20,.72);white-space:nowrap}
+  .party-badge{flex:none;display:inline-flex;align-items:center;justify-content:center;width:38px;height:18px;background:var(--orange);color:var(--cream);border:1.6px solid var(--ink);border-radius:999px;font-family:var(--data);font-size:7px;line-height:1;letter-spacing:.02em;transform:rotate(6deg);box-shadow:1.5px 1.5px 0 var(--ink)}
+  .back-title{position:relative;z-index:1;margin-top:2px;font-family:var(--title);font-size:36px;line-height:1;letter-spacing:.2px;color:var(--ink);white-space:nowrap;text-shadow:2px 2px 0 rgba(251,247,236,.85)}
+  .back-title .accent{color:var(--accent)}
+  .back-sticker{position:relative;z-index:1;align-self:flex-start;margin-top:3px;padding:2px 4px;font-size:10px;line-height:1.15;font-weight:800;letter-spacing:-.1px;color:var(--ink);background:var(--cream);border:1.8px solid var(--ink);box-shadow:2px 2px 0 var(--ink);transform:rotate(-1deg);white-space:nowrap}
+
+  .pin-shadow{position:absolute;left:calc(50% - 8px);top:2px;width:28px;height:10px;border-radius:50%;background:rgba(20,20,20,.3);filter:blur(2.5px);transform:rotate(-16deg);z-index:2;pointer-events:none}
+  .pin{position:absolute;left:calc(50% - 12px);top:-7px;width:24px;height:24px;border-radius:50%;border:2px solid var(--ink);z-index:3;pointer-events:none;
+    background:radial-gradient(circle at 35% 30%,#ffb4a8 0 8%,#e8473a 35%,#a82016 72%,#6f130d 100%);
+    box-shadow:1.5px 2px 0 rgba(20,20,20,.55),inset 0 -2px 0 rgba(0,0,0,.25)}
+  .pin::before{content:"";position:absolute;left:4px;top:3px;width:8px;height:5px;border-radius:50%;background:rgba(255,255,255,.78);transform:rotate(-28deg);filter:blur(.3px)}
+  .pin::after{content:"";position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px;border-radius:50%;background:rgba(20,20,20,.55)}
+
+  .board-die{position:absolute;right:-5px;bottom:-2px;z-index:4;appearance:none;padding:0;border:0;background:transparent;display:inline-flex;align-items:flex-end;gap:2px;cursor:pointer;-webkit-tap-highlight-color:transparent;transform:rotate(4deg)}
+  .board-die svg{width:46px;height:46px;display:block;overflow:visible;flex:none}
+  .board-die.is-rolling{animation:dieRoll .5s cubic-bezier(.2,.8,.3,1)}
+  @keyframes dieRoll{0%{transform:rotate(4deg) scale(1)} 30%{transform:rotate(14deg) scale(1.08)} 65%{transform:rotate(-2deg) scale(.96)} 100%{transform:rotate(4deg) scale(1)}}
+  .die-note{display:inline-block;margin-bottom:5px;padding:3px 5px;background:var(--ink);color:var(--cream);font-size:7.5px;line-height:1;font-weight:900;letter-spacing:.02em;white-space:nowrap;border:1.2px solid var(--cream);border-radius:4px;box-shadow:0 0 0 1.2px var(--ink);transform:rotate(-3deg)}
+
+  /* ── 主操作 / 游戏库 ── */
+  .actions{flex:0 0 54px;height:54px;margin-top:8px;display:flex;gap:10px}
+  .btn{position:relative;flex:1;height:54px;display:flex;align-items:center;justify-content:center;gap:8px;border:2.5px solid var(--ink);border-radius:12px;font-family:var(--title);font-size:18px;letter-spacing:.6px;white-space:nowrap;cursor:pointer}
+  .btn svg{width:20px;height:20px;flex:none}
+  .btn-create{overflow:hidden;background:linear-gradient(180deg,#3A3026 0%,#1F1812 46%,#0F0C09 100%);color:var(--cream);box-shadow:0 0 0 2px var(--cream),4px 5px 0 2px var(--ink),inset 0 -4px 0 rgba(0,0,0,.5)}
+  .btn-create::before{content:"";position:absolute;left:6px;right:6px;top:2px;height:44%;border-radius:9px 9px 16px 16px;background:linear-gradient(180deg,rgba(251,247,236,.40),rgba(251,247,236,.09) 60%,rgba(251,247,236,0));pointer-events:none}
+  .btn-create::after{content:"";position:absolute;left:16px;top:5px;width:46px;height:8px;border-radius:50%;background:rgba(255,255,255,.55);filter:blur(2.4px);transform:rotate(-5deg);pointer-events:none}
+  .btn-create svg{color:var(--yellow);position:relative;z-index:1}
+  .btn-create span{position:relative;z-index:1}
+  .btn-join{background:linear-gradient(180deg,#FFE15A 0%,#FFD21E 45%,#F2BE08 100%);color:var(--ink);box-shadow:0 0 0 2px var(--cream),4px 5px 0 2px var(--ink),inset 0 2px 0 rgba(255,255,255,.55)}
+
+  .sect{flex:0 0 30px;height:30px;margin-top:10px;display:flex;align-items:center;gap:8px}
+  .sect-tag{height:30px;padding:0 9px;display:inline-flex;align-items:center;gap:6px;background:var(--yellow);color:var(--ink);border:2.5px solid var(--ink);border-radius:8px;box-shadow:0 0 0 1.5px var(--cream),2.5px 3px 0 1.5px var(--ink);font-family:var(--title);font-size:15px;letter-spacing:.6px;white-space:nowrap}
+  .sect-tag svg{width:15px;height:15px;flex:none}
+  .sect-en{font-family:var(--data);font-size:12px;letter-spacing:.08em;white-space:nowrap}
+  .sect-line{flex:1;height:0;border-top:2px dashed rgba(20,20,20,.55)}
+  .sect-count{display:inline-flex;align-items:baseline;gap:4px;font-size:12px;font-weight:800;white-space:nowrap}
+  .sect-count b{font-family:var(--data);font-size:18px;font-weight:400;line-height:1}
+
+  .library{flex:1 1 auto;min-height:0;margin-top:8px;display:flex;flex-direction:column}
+  .card{position:relative;flex:0 0 162px;height:162px;filter:drop-shadow(4px 5px 0 var(--ink))}
+  .card::before,.card::after{content:"";position:absolute;background:var(--paper);border:2.5px solid var(--ink);border-radius:0 14px 14px 0;z-index:-1}
+  .card::before{left:8px;right:-9px;top:8px;bottom:-8px}
+  .card::after{left:4px;right:-4px;top:4px;bottom:-4px}
+  .ticket-ink{position:absolute;inset:0;background:var(--ink);border-radius:0 14px 14px 0;overflow:hidden;-webkit-mask-image:radial-gradient(circle 4.8px at 0 50%,transparent 96%,#000 100%);-webkit-mask-size:100% 12px;-webkit-mask-repeat:repeat-y;mask-image:radial-gradient(circle 4.8px at 0 50%,transparent 96%,#000 100%);mask-size:100% 12px;mask-repeat:repeat-y}
+  .ticket-paper{position:absolute;inset:2.5px;display:flex;background:var(--paper);border-radius:0 11.5px 11.5px 0;overflow:hidden;-webkit-mask-image:radial-gradient(circle 7.3px at -2.5px 50%,transparent 96%,#000 100%);-webkit-mask-size:100% 12px;-webkit-mask-repeat:repeat-y;-webkit-mask-position:0 -2.5px;mask-image:radial-gradient(circle 7.3px at -2.5px 50%,transparent 96%,#000 100%);mask-size:100% 12px;mask-repeat:repeat-y;mask-position:0 -2.5px}
+  .card+.card{margin-top:10px}
+  .stub{position:relative;flex:0 0 70px;width:70px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px 0 9px;border-right:2px dashed var(--ink);z-index:1}
+  .stub-ma{background:repeating-linear-gradient(90deg,#FFD21E 0 8px,#F2BE08 8px 10px);color:var(--ink)}
+  .stub-sd{background:repeating-linear-gradient(90deg,#1F44D9 0 8px,#1736B8 8px 10px);color:var(--cream)}
+  .stub::before,.stub::after{content:"";position:absolute;left:63px;width:14px;height:14px;border-radius:50%;background:var(--orange);border:2px solid var(--ink);z-index:2}
+  .stub::before{top:-7px}
+  .stub::after{bottom:-7px}
+  .stub-no{font-family:var(--data);font-size:10px;letter-spacing:.06em;line-height:1}
+  .stub-code{font-family:var(--data);font-size:24px;line-height:1}
+  .stub svg{width:24px;height:24px;flex:none}
+  .stub-bar{display:flex;flex-direction:column;align-items:center;gap:3px}
+  .stub-barcode{display:block;width:34px;height:11px;background:repeating-linear-gradient(90deg,currentColor 0 1.6px,transparent 1.6px 3.6px,currentColor 3.6px 4.6px,transparent 4.6px 7px)}
+  .stub-serial{font-family:var(--data);font-size:9px;line-height:1;letter-spacing:.06em}
+  .card-body{flex:1;min-width:0;display:flex;flex-direction:column;padding:9px 12px}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:4px}
+  .card-body h2{margin:0;font-family:var(--title);font-size:20px;font-weight:400;line-height:1.2;white-space:nowrap}
+  .admit{flex:none;font-family:var(--data);font-size:8px;line-height:1;letter-spacing:.06em;background:linear-gradient(180deg,#33291F,#141414);color:var(--cream);padding:4px 5px;border-radius:4px;border:1.5px solid var(--ink);box-shadow:0 0 0 1.5px var(--cream),2px 2px 0 1.5px var(--accent);transform:rotate(-4deg);white-space:nowrap}
+  .card-en{margin-top:2px;font-family:var(--data);font-size:12px;letter-spacing:.08em;color:#3E352C;white-space:nowrap}
+  .card-desc{margin:5px 0 0;font-size:13.5px;line-height:1.5;font-weight:600;letter-spacing:-.1px;color:var(--ink)}
+  .foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:5px}
+  .pills{display:flex;align-items:center;gap:4px}
+  .pill{height:22px;padding:0 4px;display:inline-flex;align-items:center;gap:2px;background:var(--cream);color:var(--ink);border:2px solid var(--ink);border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap}
+  .pill i{width:6px;height:6px;border-radius:50%;flex:none}
+  .dot-blue{background:var(--blue)}.dot-red{background:var(--red)}
+  .btns{display:flex;align-items:center;gap:4px}
+  .mini{position:relative;appearance:none;height:44px;padding:0 5px;border:2px solid var(--ink);border-radius:10px;font-family:var(--title);font-size:12.5px;white-space:nowrap;cursor:pointer}
+  .mini-play{overflow:hidden;background:linear-gradient(180deg,#33291F 0%,#1D1611 48%,#100D0A 100%);color:var(--cream);padding:0 7px;box-shadow:0 0 0 1.5px var(--cream),2px 2.5px 0 1.5px var(--ink)}
+  .mini-play::before{content:"";position:absolute;left:3px;right:3px;top:1.5px;height:42%;border-radius:7px;background:linear-gradient(180deg,rgba(251,247,236,.42),rgba(251,247,236,0));pointer-events:none}
+  .mini-play i{position:relative;z-index:1;font-style:normal}
+
+  .tip{flex:0 0 24px;height:24px;margin-top:auto;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:.2px;white-space:nowrap}
+  .tip .rule{width:22px;height:0;border-top:2px dashed rgba(20,20,20,.5)}
+  .tip svg{width:13px;height:13px;flex:none}
+  .dock{flex:0 0 72px;height:72px;margin:0 -24px;padding:8px 12px 12px;display:flex;gap:6px;background:linear-gradient(180deg,#1F1812,#141414)}
+  .dock-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--cream);font-size:12px;font-weight:800;letter-spacing:.3px}
+  .dock-item svg{width:21px;height:21px}
+  .dock-item.active{background:linear-gradient(180deg,#FFE15A,#FFD21E 45%,#F2BE08);color:var(--ink);border-radius:10px;box-shadow:inset 0 2px 0 rgba(255,255,255,.5)}
+
+  /* ── 右侧设计说明 ── */
+  .spec-head .eyebrow{font-family:var(--data);font-size:10px;letter-spacing:.12em;color:#3E352C}
+  .spec-head h2{margin:6px 0 0;font-family:var(--title);font-size:30px;line-height:1.1;font-weight:400}
+  .spec-head h2 span{color:var(--accent)}
+  .spec-head p{margin:8px 0 0;font-size:12px;line-height:1.55;font-weight:600;color:#3E352C}
+  .panel{background:var(--paper);border:2.5px solid var(--ink);border-radius:14px;box-shadow:4px 5px 0 var(--ink);padding:14px 14px 16px}
+  .detail-label{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+  .detail-label span{font-family:var(--data);font-size:9px;line-height:1;letter-spacing:.08em;background:var(--ink);color:var(--cream);padding:4px 5px;border-radius:4px}
+  .detail-label b{font-size:11px;font-weight:800}
+  .closeup{display:flex;align-items:center;justify-content:center;height:168px;margin-bottom:2px}
+  .closeup .board-stage{flex:none;transform:rotate(-1.4deg) scale(1)}
+  .notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+  .notes li{position:relative;padding-left:16px;font-size:11px;line-height:1.45;font-weight:600;color:#2A211A}
+  .notes li::before{content:"";position:absolute;left:0;top:5px;width:7px;height:7px;background:var(--yellow);border:1.5px solid var(--ink);transform:rotate(45deg)}
+  .spec-foot{display:inline-flex;align-items:center;align-self:flex-start;gap:7px;margin-top:1px;padding:5px 9px;background:var(--ink);color:var(--cream);border-radius:7px;font-size:10.5px;line-height:1.1;font-weight:800;letter-spacing:.02em;box-shadow:0 0 0 1.5px var(--cream),2px 2.5px 0 1.5px var(--ink);transform:rotate(-1deg)}
+</style>
+</head>
+<body>
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+  <symbol id="wood-depth" viewBox="0 0 196 132">
+    <path d="M7 10 H188 V34.4 H190 V58.8 H189 V83.2 H188 V107.6 H190 V132 H6 V107.6 H3 V83.2 H9 V58.8 H4 V34.4 H7 Z" fill="#7A4528"/>
+  </symbol>
+
+  <symbol id="wood-sign" viewBox="0 0 196 132">
+    <!-- 五条横向木板：上下边平直，两端直切且每块长度略有参差（无锯齿） -->
+    <g>
+      <rect x="7" y="10" width="181" height="24.4" fill="#DFA06C"/>
+      <rect x="4" y="34.4" width="186" height="24.4" fill="#D99A66"/>
+      <rect x="9" y="58.8" width="180" height="24.4" fill="#DC9C68"/>
+      <rect x="3" y="83.2" width="185" height="24.4" fill="#D89660"/>
+      <rect x="6" y="107.6" width="184" height="24.4" fill="#DA9862"/>
+    </g>
+    <g fill="none" stroke-linecap="round">
+      <path d="M8 10.8 H186" stroke="#E7A56E" stroke-width=".8" opacity=".5"/>
+      <path d="M8 34.4 H185" stroke="#9F6038" stroke-width=".9" opacity=".5"/>
+      <path d="M10 58.8 H184" stroke="#9F6038" stroke-width=".9" opacity=".5"/>
+      <path d="M8 83.2 H183" stroke="#9F6038" stroke-width=".9" opacity=".5"/>
+      <path d="M10 107.6 H186" stroke="#9F6038" stroke-width=".9" opacity=".5"/>
+      <path d="M7 131.2 H189" stroke="#9F6038" stroke-width=".8" opacity=".35"/>
+    </g>
+    <g fill="none" stroke="#AB6A41" stroke-linecap="round">
+      <path d="M13 21.5 C30 19.5 48 23 67 20.5" stroke-width="1" opacity=".5"/>
+      <path d="M120 26 C138 24 158 27 178 24.5" stroke-width=".8" opacity=".48"/>
+      <path d="M86 16.5 C95 16 104 17 113 16.3" stroke-width=".7" opacity=".4"/>
+      <path d="M11 45.5 C29 43 43 46.5 63 44" stroke-width="1" opacity=".5"/>
+      <path d="M130 40 C148 38 163 41 179 39" stroke-width=".8" opacity=".45"/>
+      <path d="M112 51 C121 50 129 52 138 50.5" stroke-width=".7" opacity=".4"/>
+      <path d="M17 71.5 C36 69 51 72.5 73 70" stroke-width="1" opacity=".5"/>
+      <path d="M122 64.5 C140 62.5 158 66 181 63.5" stroke-width=".8" opacity=".46"/>
+      <path d="M88 77 C97 76.4 105 78 114 77" stroke-width=".7" opacity=".4"/>
+      <path d="M12 95 C30 92.5 46 96 66 93.5" stroke-width="1" opacity=".5"/>
+      <path d="M130 89 C148 87 164 90 182 88" stroke-width=".8" opacity=".45"/>
+      <path d="M110 101 C119 100 128 102 138 100.5" stroke-width=".7" opacity=".4"/>
+      <path d="M15 119 C36 116.5 54 120 78 117.5" stroke-width="1" opacity=".5"/>
+      <path d="M124 113.5 C142 111.5 160 115 181 112.5" stroke-width=".8" opacity=".45"/>
+      <path d="M90 125 C99 124.4 108 126 116 125" stroke-width=".7" opacity=".4"/>
+    </g>
+    <g fill="none" stroke="#87512F" stroke-linecap="round" stroke-width=".8" opacity=".45">
+      <path d="M11 18 C12.6 19 12.6 21 11 22"/>
+      <path d="M180 26 C178.4 27 178.4 29 180 30"/>
+      <path d="M58 70 C60 72 60 74 58 76"/>
+      <path d="M36 111 C38 113 38 115 36 117"/>
+    </g>
+    <!-- 整牌外轮廓：和首页其他元素一致的粗黑边 -->
+    <path d="M7 10 H188 V34.4 H190 V58.8 H189 V83.2 H188 V107.6 H190 V132 H6 V107.6 H3 V83.2 H9 V58.8 H4 V34.4 H7 Z" fill="none" stroke="#141414" stroke-width="2.8" stroke-linejoin="round"/>
+    <!-- 两段挂绳：黑色描边 + 棕色内芯，汇聚到顶部图钉 -->
+    <g fill="none" stroke-linecap="round">
+      <path d="M37 12.4 C55 11.2 77 7.6 98 2.8" stroke="#141414" stroke-width="4.2"/>
+      <path d="M145 12.4 C127 11.2 105 7.6 98 2.8" stroke="#141414" stroke-width="4.2"/>
+      <path d="M37 12.4 C55 11.2 77 7.6 98 2.8" stroke="#8A5635" stroke-width="2.2"/>
+      <path d="M145 12.4 C127 11.2 105 7.6 98 2.8" stroke="#8A5635" stroke-width="2.2"/>
+    </g>
+    <g>
+      <circle cx="37" cy="12.4" r="3" fill="#6D4127" stroke="#141414" stroke-width="1.3"/>
+      <circle cx="36" cy="11.3" r="1" fill="#A66B42"/>
+      <circle cx="145" cy="12.4" r="3" fill="#6D4127" stroke="#141414" stroke-width="1.3"/>
+      <circle cx="144" cy="11.3" r="1" fill="#A66B42"/>
+    </g>
+  </symbol>
+  <symbol id="die-face" viewBox="0 0 104 104">
+    <path d="M26 26 Q30 21 37 21 L80 18 Q90 17 90.5 27 L92 68 Q92 78 84 82 L42 90 Q31 91 30 80 Z" fill="#141414" transform="translate(3,4)"/>
+    <path d="M26 26 L14 38 L15 92 L30 80 Z" fill="#DCC7A2" stroke="#141414" stroke-width="1.6"/>
+    <path d="M30 80 L42 90 L92 68 Q92 78 84 82 L42 90 Z" fill="#C4AB82" stroke="#141414" stroke-width="1.6"/>
+    <path d="M26 26 Q30 21 37 21 L80 18 Q90 17 90.5 27 L92 68 Q92 78 84 82 L42 90 Q31 91 30 80 Z" fill="#FBF7EC" stroke="#141414" stroke-width="2.6"/>
+    <g fill="#141414"><circle cx="46" cy="40" r="5"/><circle cx="74" cy="37" r="5"/><circle cx="60" cy="55" r="5"/><circle cx="44" cy="70" r="5"/><circle cx="74" cy="67" r="5"/></g>
+  </symbol>
+</svg>
+<div class="sheet">
+
+  <!-- 01 正面 -->
+  <div class="col">
+    <div class="cap"><span class="num">01</span>默认正面 · 摆局 / TableUp</div>
+    <div class="phone">
+      <header class="topbar">
+        <div class="lan-tag">
+          <span class="lan-dot"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <span>本地联机</span>
+        </div>
+        <button class="mute" aria-label="声音开关">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.2h3.6L12.6 5v14l-5-4.2H4z"/><path d="M16 8.6a5 5 0 0 1 0 6.8"/><path d="M18.6 6a8.6 8.6 0 0 1 0 12"/></svg>
+        </button>
+      </header>
+
+      <section class="hero">
+        
+        <span class="flip-cue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+          点击翻转
+        </span>
+        <div class="board-slot">
+          <div class="board-stage" role="button" tabindex="0" aria-pressed="false" aria-label="摆局 TableUp，轻点翻面查看桌游派对">
+            <div class="board-3d">
+              <div class="board-inner">
+                <div class="board-face board-front"><svg class="board-depth" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-depth"/></svg><svg class="board-wood" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-sign"/></svg>
+                  <div class="notice-sheet">
+                    <span class="tape tape-tl"></span>
+                    
+                    <div class="notice-top">
+                      <span class="notice-tag">公告</span>
+                      
+                    </div>
+                    <div class="board-logo">摆局</div>
+                    <span class="notice-stamp">开桌<i>OPEN</i></span>
+                    <div class="notice-sub">一桌好友 · 马上开局</div>
+                    
+                    
+                    <div class="board-row">
+                      <span class="en-sticker">TableUp</span>
+                      
+                    </div>
+                  </div>
+                </div>
+                <div class="board-face board-back"><svg class="board-depth" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-depth"/></svg><svg class="board-wood" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-sign"/></svg>
+                  <div class="party-sheet">
+                    <span class="tape tape-tl blue"></span>
+                    
+                    <div class="bunting" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                    <div class="party-top">
+                      
+                      <span class="party-badge">PARTY!</span>
+                    </div>
+                    <div class="back-title">桌游<span class="accent">派对</span></div>
+                    <div class="back-sticker">和好友在同一 Wi-Fi 下开局</div>
+                    <div class="board-row">
+                      <span></span>
+                      
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <button class="board-die" type="button" aria-label="掷骰子"><span class="die-note">点我掷骰</span><svg viewBox="0 0 104 104" aria-hidden="true"><use href="#die-face"/></svg></button>
+            <span class="pin-shadow"></span>
+            <span class="pin"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="actions">
+        <button class="btn btn-create">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>
+          <span>创建房间</span>
+        </button>
+        <button class="btn btn-join">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h6v16h-6"/><path d="M3 12h11"/><path d="m10 8 4 4-4 4"/></svg>
+          加入房间
+        </button>
+      </section>
+
+      <div class="sect">
+        <div class="sect-tag">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.2" fill="currentColor" stroke="none"/></svg>
+          游戏库
+        </div>
+        <div class="sect-en">COLLECTION</div>
+        <div class="sect-line"></div>
+        <div class="sect-count"><b>02</b><span>款桌游</span></div>
+      </div>
+
+      <main class="library">
+        <article class="card"><div class="ticket-ink"><div class="ticket-paper">
+          <div class="stub stub-ma">
+            <span class="stub-no">NO.01</span>
+            <span class="stub-code">MA</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15.5" cy="4.5" r="2.2"/><path d="M13.8 8.2 10 11.5l3.2 3.2 1 4.8"/><path d="M10.4 11.8 6 13.6"/><path d="M14 10.4l4 1.4"/></svg>
+            <div class="stub-bar"><span class="stub-barcode"></span><span class="stub-serial">T-0001</span></div>
+          </div>
+          <div class="card-body">
+            <div class="card-head"><h2>胡闹运动会</h2><span class="admit">ADMIT ONE</span></div>
+            <div class="card-en">MAGICAL ATHLETE</div>
+            <p class="card-desc">轮抽运动员、暗选派员、掷骰竞速，<br>四场争夺金银铜。</p>
+            <div class="foot">
+              <div class="pills"><span class="pill"><i class="dot-blue"></i>2–6 人</span><span class="pill"><i class="dot-red"></i>约 30 分钟</span></div>
+              <div class="btns"><button class="mini mini-play"><i>创建</i></button></div>
+            </div>
+          </div>
+        </div></div></article>
+
+        <article class="card"><div class="ticket-ink"><div class="ticket-paper">
+          <div class="stub stub-sd">
+            <span class="stub-no">NO.02</span>
+            <span class="stub-code">SD</span>
+            <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M8 4h12l5 7-11 14L3 11z"/><path d="M3 11h22"/><path d="M8 4l3 7m6-7-3 7m0 0-3 14m0-14-3-7" opacity=".8"/></svg>
+            <div class="stub-bar"><span class="stub-barcode"></span><span class="stub-serial">T-0002</span></div>
+          </div>
+          <div class="card-body">
+            <div class="card-head"><h2>璀璨宝石对决</h2><span class="admit">ADMIT ONE</span></div>
+            <div class="card-en">SPLENDOR DUEL</div>
+            <p class="card-desc">拿筹码、购珠宝卡、攒声望与王冠，<br>三条胜利路线。</p>
+            <div class="foot">
+              <div class="pills"><span class="pill"><i class="dot-blue"></i>2 人</span><span class="pill"><i class="dot-red"></i>约 30 分钟</span></div>
+              <div class="btns"><button class="mini mini-play"><i>创建</i></button></div>
+            </div>
+          </div>
+        </div></div></article>
+
+      </main>
+
+      <nav class="dock">
+        <div class="dock-item active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg><span>首页</span>
+        </div>
+        <div class="dock-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2.5-1.5-5.5-1.5-8-1v13c2.5-.5 5.5-.5 8 1 2.5-1.5 5.5-1.5 8-1V5c-2.5-.5-5.5-.5-8 1z"/><path d="M12 6v13"/></svg><span>规则库</span>
+        </div>
+        <div class="dock-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M18 7h2M4 12h1M10 12h10M4 17h7M16 17h4"/><circle cx="15.5" cy="7" r="2"/><circle cx="7.5" cy="12" r="2"/><circle cx="13.5" cy="17" r="2"/></svg><span>设置</span>
+        </div>
+      </nav>
+    </div>
+  </div>
+
+  <!-- 02 翻面 -->
+  <div class="col">
+    <div class="cap"><span class="num">02</span>点击翻面 · 桌游派对</div>
+    <div class="phone">
+      <header class="topbar">
+        <div class="lan-tag">
+          <span class="lan-dot"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6 12.5a8.5 8.5 0 0 1 12 0"/><path d="M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="19.3" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <span>本地联机</span>
+        </div>
+        <button class="mute" aria-label="声音开关">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.2h3.6L12.6 5v14l-5-4.2H4z"/><path d="M16 8.6a5 5 0 0 1 0 6.8"/><path d="M18.6 6a8.6 8.6 0 0 1 0 12"/></svg>
+        </button>
+      </header>
+
+      <section class="hero">
+        
+        <span class="flip-cue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+          点击翻转
+        </span>
+        <div class="board-slot">
+          <div class="board-stage is-back" role="button" tabindex="0" aria-pressed="true" aria-label="桌游派对，轻点翻回摆局 TableUp">
+            <div class="board-3d">
+              <div class="board-inner">
+                <div class="board-face board-front"><svg class="board-depth" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-depth"/></svg><svg class="board-wood" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-sign"/></svg>
+                  <div class="notice-sheet">
+                    <span class="tape tape-tl"></span>
+                    
+                    <div class="notice-top">
+                      <span class="notice-tag">公告</span>
+                      
+                    </div>
+                    <div class="board-logo">摆局</div>
+                    <span class="notice-stamp">开桌<i>OPEN</i></span>
+                    <div class="notice-sub">一桌好友 · 马上开局</div>
+                    
+                    
+                    <div class="board-row">
+                      <span class="en-sticker">TableUp</span>
+                      
+                    </div>
+                  </div>
+                </div>
+                <div class="board-face board-back"><svg class="board-depth" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-depth"/></svg><svg class="board-wood" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-sign"/></svg>
+                  <div class="party-sheet">
+                    <span class="tape tape-tl blue"></span>
+                    
+                    <div class="bunting" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                    <div class="party-top">
+                      
+                      <span class="party-badge">PARTY!</span>
+                    </div>
+                    <div class="back-title">桌游<span class="accent">派对</span></div>
+                    <div class="back-sticker">和好友在同一 Wi-Fi 下开局</div>
+                    <div class="board-row">
+                      <span></span>
+                      
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <button class="board-die" type="button" aria-label="掷骰子"><span class="die-note">点我掷骰</span><svg viewBox="0 0 104 104" aria-hidden="true"><use href="#die-face"/></svg></button>
+            <span class="pin-shadow"></span>
+            <span class="pin"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="actions">
+        <button class="btn btn-create">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>
+          <span>创建房间</span>
+        </button>
+        <button class="btn btn-join">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4h6v16h-6"/><path d="M3 12h11"/><path d="m10 8 4 4-4 4"/></svg>
+          加入房间
+        </button>
+      </section>
+
+      <div class="sect">
+        <div class="sect-tag">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.2" fill="currentColor" stroke="none"/></svg>
+          游戏库
+        </div>
+        <div class="sect-en">COLLECTION</div>
+        <div class="sect-line"></div>
+        <div class="sect-count"><b>02</b><span>款桌游</span></div>
+      </div>
+
+      <main class="library">
+        <article class="card"><div class="ticket-ink"><div class="ticket-paper">
+          <div class="stub stub-ma">
+            <span class="stub-no">NO.01</span>
+            <span class="stub-code">MA</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="15.5" cy="4.5" r="2.2"/><path d="M13.8 8.2 10 11.5l3.2 3.2 1 4.8"/><path d="M10.4 11.8 6 13.6"/><path d="M14 10.4l4 1.4"/></svg>
+            <div class="stub-bar"><span class="stub-barcode"></span><span class="stub-serial">T-0001</span></div>
+          </div>
+          <div class="card-body">
+            <div class="card-head"><h2>胡闹运动会</h2><span class="admit">ADMIT ONE</span></div>
+            <div class="card-en">MAGICAL ATHLETE</div>
+            <p class="card-desc">轮抽运动员、暗选派员、掷骰竞速，<br>四场争夺金银铜。</p>
+            <div class="foot">
+              <div class="pills"><span class="pill"><i class="dot-blue"></i>2–6 人</span><span class="pill"><i class="dot-red"></i>约 30 分钟</span></div>
+              <div class="btns"><button class="mini mini-play"><i>创建</i></button></div>
+            </div>
+          </div>
+        </div></div></article>
+
+        <article class="card"><div class="ticket-ink"><div class="ticket-paper">
+          <div class="stub stub-sd">
+            <span class="stub-no">NO.02</span>
+            <span class="stub-code">SD</span>
+            <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M8 4h12l5 7-11 14L3 11z"/><path d="M3 11h22"/><path d="M8 4l3 7m6-7-3 7m0 0-3 14m0-14-3-7" opacity=".8"/></svg>
+            <div class="stub-bar"><span class="stub-barcode"></span><span class="stub-serial">T-0002</span></div>
+          </div>
+          <div class="card-body">
+            <div class="card-head"><h2>璀璨宝石对决</h2><span class="admit">ADMIT ONE</span></div>
+            <div class="card-en">SPLENDOR DUEL</div>
+            <p class="card-desc">拿筹码、购珠宝卡、攒声望与王冠，<br>三条胜利路线。</p>
+            <div class="foot">
+              <div class="pills"><span class="pill"><i class="dot-blue"></i>2 人</span><span class="pill"><i class="dot-red"></i>约 30 分钟</span></div>
+              <div class="btns"><button class="mini mini-play"><i>创建</i></button></div>
+            </div>
+          </div>
+        </div></div></article>
+
+      </main>
+
+      <nav class="dock">
+        <div class="dock-item active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg><span>首页</span>
+        </div>
+        <div class="dock-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2.5-1.5-5.5-1.5-8-1v13c2.5-.5 5.5-.5 8 1 2.5-1.5 5.5-1.5 8-1V5c-2.5-.5-5.5-.5-8 1z"/><path d="M12 6v13"/></svg><span>规则库</span>
+        </div>
+        <div class="dock-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M18 7h2M4 12h1M10 12h10M4 17h7M16 17h4"/><circle cx="15.5" cy="7" r="2"/><circle cx="7.5" cy="12" r="2"/><circle cx="13.5" cy="17" r="2"/></svg><span>设置</span>
+        </div>
+      </nav>
+    </div>
+  </div>
+
+  <!-- 设计说明 -->
+  <div class="col spec">
+    <div class="spec-head">
+      <div class="eyebrow">PINNED FLIP BOARD · HOME 01</div>
+      <h2>钉在首页上的<br><span>双面公告栏</span></h2>
+      <p>点击翻面：一面是“摆局 / TableUp”，<br>一面是“桌游派对”。</p>
+    </div>
+
+    <div class="panel">
+      <div class="detail-label"><span>FRONT</span><b>默认正面 · 摆局 / TableUp</b></div>
+      <div class="closeup">
+        <div class="board-stage" role="button" tabindex="0" aria-pressed="false" aria-label="摆局 TableUp，轻点翻面查看桌游派对">
+          <div class="board-3d">
+            <div class="board-inner">
+              <div class="board-face board-front"><svg class="board-depth" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-depth"/></svg><svg class="board-wood" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-sign"/></svg>
+                <div class="notice-sheet">
+                  <span class="tape tape-tl"></span>
+                  
+                  <div class="notice-top">
+                    <span class="notice-tag">公告</span>
+                    
+                  </div>
+                  <div class="board-logo">摆局</div>
+                  <span class="notice-stamp">开桌<i>OPEN</i></span>
+                  <div class="notice-sub">一桌好友 · 马上开局</div>
+                  
+                  
+                  <div class="board-row">
+                    <span class="en-sticker">TableUp</span>
+                    
+                  </div>
+                </div>
+              </div>
+              <div class="board-face board-back"><svg class="board-depth" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-depth"/></svg><svg class="board-wood" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-sign"/></svg>
+                <div class="party-sheet">
+                  <span class="tape tape-tl blue"></span>
+                  
+                  <div class="bunting" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <div class="party-top">
+                    
+                    <span class="party-badge">PARTY!</span>
+                  </div>
+                  <div class="back-title">桌游<span class="accent">派对</span></div>
+                  <div class="back-sticker">和好友在同一 Wi-Fi 下开局</div>
+                  <div class="board-row">
+                    <span></span>
+                    
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <button class="board-die" type="button" aria-label="掷骰子"><span class="die-note">点我掷骰</span><svg viewBox="0 0 104 104" aria-hidden="true"><use href="#die-face"/></svg></button>
+            <span class="pin-shadow"></span>
+          <span class="pin"></span>
+        </div>
+      </div>
+
+      <div class="detail-label"><span>BACK</span><b>点击翻面 · 桌游派对</b></div>
+      <div class="closeup">
+        <div class="board-stage is-back" role="button" tabindex="0" aria-pressed="true" aria-label="桌游派对，轻点翻回摆局 TableUp">
+          <div class="board-3d">
+            <div class="board-inner">
+              <div class="board-face board-front"><svg class="board-depth" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-depth"/></svg><svg class="board-wood" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-sign"/></svg>
+                <div class="notice-sheet">
+                  <span class="tape tape-tl"></span>
+                  
+                  <div class="notice-top">
+                    <span class="notice-tag">公告</span>
+                    
+                  </div>
+                  <div class="board-logo">摆局</div>
+                  <span class="notice-stamp">开桌<i>OPEN</i></span>
+                  <div class="notice-sub">一桌好友 · 马上开局</div>
+                  
+                  
+                  <div class="board-row">
+                    <span class="en-sticker">TableUp</span>
+                    
+                  </div>
+                </div>
+              </div>
+              <div class="board-face board-back"><svg class="board-depth" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-depth"/></svg><svg class="board-wood" viewBox="0 0 196 132" aria-hidden="true"><use href="#wood-sign"/></svg>
+                <div class="party-sheet">
+                  <span class="tape tape-tl blue"></span>
+                  
+                  <div class="bunting" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <div class="party-top">
+                    
+                    <span class="party-badge">PARTY!</span>
+                  </div>
+                  <div class="back-title">桌游<span class="accent">派对</span></div>
+                  <div class="back-sticker">和好友在同一 Wi-Fi 下开局</div>
+                  <div class="board-row">
+                    <span></span>
+                    
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <button class="board-die" type="button" aria-label="掷骰子"><span class="die-note">点我掷骰</span><svg viewBox="0 0 104 104" aria-hidden="true"><use href="#die-face"/></svg></button>
+            <span class="pin-shadow"></span>
+          <span class="pin"></span>
+        </div>
+      </div>
+    </div>
+
+    <ul class="notes">
+      <li>去掉奶油色 Hero 底板，公告牌直接钉在首页橙色背景上并放大到 306×214：五条横向木板上下平直、板头参差，两侧无压条；粗黑轮廓 + 右下纯深色厚度块 + 硬投影，两段黑色挂绳汇聚到顶部图钉。</li>
+      <li>正面直角矩形牛皮纸，背面直角矩形黄纸，2.5px 墨黑边 + 硬投影，覆盖木牌约 80% 面积；50px 摆局、36px 桌游派对大字保持醒目。</li>
+      <li>正面保留公告标签、开桌圆章、TableUp 贴纸和左上纸胶带；背面保留彩旗串和 PARTY! 贴纸；翻转提示移到公告牌右上方「点击翻转」。</li>
+      <li>骰子和「点我掷骰」贴进公告牌右下角，点击骰子会原地滚动、不会翻面；点击牌面绕 Y 轴翻转约 0.56s，图钉固定不翻；也可按 Enter / Space 翻面。</li>
+      <li>木色提亮，横向木纹 + 端头裂口；主操作按钮、游戏库与底部 dock 保持原位，812 高度仍是一页，本稿为无续局首页。</li>
+    </ul>
+    <div class="spec-foot">点击公告牌翻转，点击骰子掷骰；请在浏览器中体验</div>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll('.board-stage').forEach(function(el){
+    function toggle(){
+      el.classList.toggle('is-back');
+      var back = el.classList.contains('is-back');
+      el.setAttribute('aria-pressed', back ? 'true' : 'false');
+      el.setAttribute('aria-label', back ? '桌游派对，轻点翻回摆局 TableUp' : '摆局 TableUp，轻点翻面查看桌游派对');
+    }
+    el.addEventListener('click', toggle);
+    el.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+    });
+  });
+  document.querySelectorAll('.board-die').forEach(function(btn){
+    function roll(e){
+      e.stopPropagation();
+      btn.classList.remove('is-rolling');
+      void btn.offsetWidth;
+      btn.classList.add('is-rolling');
+      setTimeout(function(){ btn.classList.remove('is-rolling'); }, 520);
+    }
+    btn.addEventListener('click', roll);
+    btn.addEventListener('keydown', function(e){ e.stopPropagation(); });
+  });
+</script>
+</body>
+</html>
