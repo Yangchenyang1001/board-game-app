@@ -116,6 +116,7 @@ flutter analyze                    # 静态检查（应无问题）
 | spec | [spec](docs/04-spec/spec.md) |
 | 实现审查/缺陷记录 | [review-impl](docs/04-spec/review-impl.md) |
 | 美术重设计清单 | [redesign-brief](docs/05-design/redesign-brief.md) |
+| 下一版本待办 | [next-version-todo](docs/06-testing/next-version-todo-2026-12-18.md) |
 | 实测截图 | [docs/screenshots](docs/screenshots/) |
 
 ## 版本与分支
