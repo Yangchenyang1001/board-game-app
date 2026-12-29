@@ -19,6 +19,7 @@ import '../net/ws_client.dart';
 import '../net/ws_host.dart';
 import '../sfx/sfx.dart';
 import 'event_feed.dart';
+import 'scene_deck.dart';
 import 'match_history.dart';
 import 'snapshot_patch.dart';
 import 'package:rules_core/rules_core.dart';
@@ -45,10 +46,40 @@ extension ResumeFailureText on ResumeFailure {
 }
 
 class AppStore extends ChangeNotifier {
-  AppStore(this._prefs);
+  AppStore(this._prefs) {
+    sfx.muted = muted;
+    sfx.volume = (_prefs.getDouble('soundLevel') ?? .45).clamp(0.0,1.0);
+    sfx.musicVolume = (_prefs.getDouble('musicLevel') ?? .2).clamp(0.0,1.0);
+    sfx.haptics = _prefs.getBool('haptics') ?? true;
+  }
 
   final SharedPreferences _prefs;
   final Sfx sfx = Sfx();
+  final homePictures = SceneDeck(5);
+  final _gamePictures = {'M': SceneDeck(3), 'S': SceneDeck(3)};
+  final _pictures = <String, int>{};
+
+  String gamePicture(String group) {
+    final match = lobby?['match_id'] ?? lobby?['room_id'] ?? 'preview';
+    final key = '$group/$match';
+    final current = _pictures.putIfAbsent(key, () {
+      final saved = _prefs.getStringList('matchPictures') ?? [];
+      final marker = '$key=';
+      for (final entry in saved) {
+        if (entry.startsWith(marker)) {
+          final id = int.tryParse(entry.substring(marker.length));
+          if (id != null && id >= 1 && id <= 3) return id;
+        }
+      }
+      final next = _gamePictures[group]!.draw();
+      if (match != 'preview') {
+        unawaited(_prefs.setStringList('matchPictures',
+            ['$marker$next', ...saved.take(63)]));
+      }
+      return next;
+    });
+    return 'assets/compact/$group$current.webp';
+  }
 
   // ---- 资源 / 设置 ----
   GameAssets? assets;
@@ -61,6 +92,7 @@ class AppStore extends ChangeNotifier {
 
   // ---- 对局反馈（由引擎事件翻译，供日志条/提示/音效使用） ----
   final List<EventFeedEntry> eventFeed = [];
+  List<Map<String, Object?>> latestGameEvents = const [];
   int feedTick = 0;
   String? _feedMatchKey;
 
@@ -170,7 +202,6 @@ class AppStore extends ChangeNotifier {
     } catch (e) {
       debugPrint('历史档案加载失败：$e');
     }
-    s.sfx.muted = s.muted;
     await s._loadAssets();
     unawaited(s._refreshHistoryState());
     // 调试接口跟随 App 启动，首页即可修改上局历史快照，无需先进入房间。
@@ -286,6 +317,28 @@ class AppStore extends ChangeNotifier {
         'avatar_id': this.avatarId,
         'color_id': this.colorId,
       });
+    }
+    notifyListeners();
+  }
+
+  late bool reduceMotion = _prefs.getBool('reduceMotion') ?? false;
+
+  void setAudio({double? music, double? sound, bool? haptic, bool? reduce}) {
+    if (music != null) {
+      sfx.musicVolume = music.clamp(0.0, 1.0);
+      unawaited(_prefs.setDouble('musicLevel', sfx.musicVolume));
+    }
+    if (sound != null) {
+      sfx.volume = sound.clamp(0.0, 1.0);
+      unawaited(_prefs.setDouble('soundLevel', sfx.volume));
+    }
+    if (haptic != null) {
+      sfx.haptics = haptic;
+      unawaited(_prefs.setBool('haptics', haptic));
+    }
+    if (reduce != null) {
+      reduceMotion = reduce;
+      unawaited(_prefs.setBool('reduceMotion', reduce));
     }
     notifyListeners();
   }
@@ -667,18 +720,25 @@ class AppStore extends ChangeNotifier {
     if (_feedMatchKey != mid) {
       _feedMatchKey = mid;
       eventFeed.clear();
+      latestGameEvents = const [];
       feedTick++;
     }
     final events = c.takeEvents();
     if (events.isEmpty) return;
+    latestGameEvents = events;
     final entries = translateGameEvents(events: events, players: players, assets: assets);
+    feedTick++;
     if (entries.isEmpty) return;
     eventFeed.addAll(entries);
     if (eventFeed.length > 80) eventFeed.removeRange(0, eventFeed.length - 80);
-    feedTick++;
-    for (final e in entries) {
-      final s = e.sound;
-      if (s != null) sfx.play(s);
+    // A resolved action can emit many events. Play just its strongest cue.
+    final sounds = entries.map((e) => e.sound).whereType<SfxKind>().toSet();
+    for (final cue in const [SfxKind.win, SfxKind.dice, SfxKind.error,
+        SfxKind.card, SfxKind.join, SfxKind.tap]) {
+      if (sounds.contains(cue)) {
+        unawaited(sfx.play(cue));
+        break;
+      }
     }
   }
 
@@ -1374,6 +1434,7 @@ class AppStore extends ChangeNotifier {
     resumeNotice = null;
     _guestRecordedKey = null;
     eventFeed.clear();
+    latestGameEvents = const [];
     _feedMatchKey = null;
     feedTick++;
     _clearJoinToken();

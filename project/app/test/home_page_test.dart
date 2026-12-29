@@ -9,7 +9,7 @@ import 'package:boardgame_app/main.dart';
 import 'package:boardgame_app/state/app_store.dart';
 
 void main() {
-  testWidgets('首页公告牌固定一页、可翻面、静音有反馈', (WidgetTester tester) async {
+  testWidgets('首页字母票根、便签撕页、骰子独立点击与静音反馈', (WidgetTester tester) async {
     const sfxChannel = MethodChannel('boardgame/sfx');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -28,12 +28,32 @@ void main() {
     expect(find.byType(SingleChildScrollView), findsNothing);
     expect(find.text('摆局'), findsOneWidget);
 
-    // 公告牌翻到背面：先起一帧启动 ticker，再推进动画时间。
+    expect(find.text('MA'), findsOneWidget);
+    expect(find.text('SD'), findsOneWidget);
+    await tester.tap(find.text('掷骰'));
+    await tester.pumpAndSettle();
+    expect(find.text('摆局'), findsOneWidget);
+
+    // 点按仅撕去一页。
     await tester.tap(find.text('摆局'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump();
     expect(find.text('PARTY!'), findsOneWidget);
+
+    final paper = find.byKey(const ValueKey('home-note'));
+    await tester.drag(paper, const Offset(0, -110));
+    await tester.pumpAndSettle();
+    expect(find.text('MA  /  2–6P'), findsOneWidget);
+    await tester.tap(paper);
+    await tester.tap(paper);
+    await tester.pumpAndSettle();
+    expect(find.text('SD  /  2P'), findsOneWidget);
+    store.setAudio(reduce: true);
+    await tester.pump();
+    await tester.tap(paper);
+    await tester.pump();
+    expect(find.text('摆局'), findsOneWidget);
 
     // 静音按钮有状态变化与提示。
     await tester.tap(find.byKey(const Key('home-mute')));

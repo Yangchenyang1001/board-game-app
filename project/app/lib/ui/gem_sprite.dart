@@ -94,7 +94,7 @@ class _SdCardArtState extends State<SdCardArt> {
           scale: _kCardArtContentScale,
           alignment: Alignment.center,
           child: Image.asset(
-            'assets/art/sd/cards/${widget.cardId}.png',
+            'assets/compact/${widget.cardId}.webp',
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) {
               WidgetsBinding.instance.addPostFrameCallback((_) {

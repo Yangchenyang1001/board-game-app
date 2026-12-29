@@ -102,6 +102,10 @@ EventFeedEntry? translateGameEvent(
         text: to == null ? '$athlete 移动' : '$athlete 前进到第 $to 格',
         sound: SfxKind.tap,
       );
+    case 'pushback':
+      final actor = _athleteName(assets, data['by']);
+      final target = _athleteName(assets, data['athlete']);
+      return EventFeedEntry(kind: kind, text: '$actor 推回$target', sound: SfxKind.tap);
     case Ev.warp:
       final athlete =
           _athleteName(assets, data['athlete'] ?? data['athlete_id']);
@@ -179,9 +183,15 @@ EventFeedEntry? translateGameEvent(
         sound: SfxKind.tap,
       );
     case Ev.reserve:
-      final card = _cardName(assets, data['card_id'] ?? data['card']);
+      final id = data['card_id'] ?? data['card'];
+      final level = data['level'];
+      final detail = id != null
+          ? '「${_cardName(assets, id)}」'
+          : level is int
+              ? '一张 $level 级顶牌'
+              : '一张牌堆顶卡';
       return EventFeedEntry(
-          kind: kind, text: '$nick 预留了「$card」', sound: SfxKind.card);
+          kind: kind, text: '$nick 预留了$detail', sound: SfxKind.card);
     case Ev.buy:
       final card = _cardName(assets, data['card_id'] ?? data['card']);
       return EventFeedEntry(

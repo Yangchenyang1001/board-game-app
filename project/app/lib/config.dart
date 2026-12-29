@@ -47,5 +47,5 @@ class AppConfig {
 
   // App 信息
   static const String appWorkName = '摆局 TableUp';
-  static const String appVersion = '0.1.0';
+  static const String appVersion = '0.2.1';
 }

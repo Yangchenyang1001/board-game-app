@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:rules_core/rules_core.dart' show AthleteDef;
 
 import '../state/app_store.dart';
 import '../theme/poster_theme.dart';
@@ -45,23 +46,35 @@ class AthleteIconTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
-        child: Padding(
+        child: Container(
           padding: EdgeInsets.all(compact ? 2 : 4),
+          decoration: BoxDecoration(
+            color: selected ? Poster.yellow : Poster.cream,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: Poster.ink, width: 1.5),
+            boxShadow: const [
+              BoxShadow(color: Poster.ink, offset: Offset(0, 2)),
+            ],
+          ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Stack(clipBehavior: Clip.none, children: [
-              CharacterAvatar(id: id, size: avatarSize, selected: selected, dim: dim),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: CharacterAvatar(id: id, size: avatarSize, selected: selected, dim: dim),
+              ),
               if (selected)
                 Positioned(right: -2, bottom: -2, child: _badge(Icons.check, Poster.yellow, Poster.ink)),
             ]),
             SizedBox(height: compact ? 2 : 4),
             SizedBox(
               width: nameWidth,
-              child: Text(
-                a?.nameZh ?? id,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: PosterText.label.copyWith(color: Poster.ink, fontSize: compact ? 12 : 13),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  a?.nameZh ?? id,
+                  maxLines: 1,
+                  style: PosterText.label.copyWith(color: Poster.ink, fontSize: compact ? 12 : 13),
+                ),
               ),
             ),
           ]),
@@ -79,6 +92,8 @@ class AthleteIconTile extends StatelessWidget {
 
 /// 图标网格（自适应换行）。[dim] 整体置灰不可选；[compact] 用于对局内的能力选人。
 class AthleteIconGrid extends StatelessWidget {
+  static const columns = 4;
+
   final AppStore store;
   final List<String> ids;
   final Set<String> selected;
@@ -100,22 +115,28 @@ class AthleteIconGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (ids.isEmpty) return const EmptyHint('暂无运动员', icon: Icons.style);
-    return Wrap(
-      spacing: compact ? 4 : 4,
-      runSpacing: compact ? 4 : 8,
-      children: [
-        for (final id in ids)
-          AthleteIconTile(
-            store: store,
-            id: id,
-            selected: selected.contains(id),
-            dim: dim,
-            actionable: actionable,
-            compact: compact,
-            onTap: onTap == null ? null : () => onTap!(id),
-          ),
-      ],
-    );
+    return LayoutBuilder(builder: (context, bounds) {
+      final width = (bounds.maxWidth - (columns - 1) * 8) / columns;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 9,
+        children: [
+          for (final id in ids)
+            SizedBox(
+              width: width.floorToDouble(),
+              child: AthleteIconTile(
+                store: store,
+                id: id,
+                selected: selected.contains(id),
+                dim: dim,
+                actionable: actionable,
+                compact: compact,
+                onTap: onTap == null ? null : () => onTap!(id),
+              ),
+            ),
+        ],
+      );
+    });
   }
 }
 
@@ -206,6 +227,7 @@ class AthleteSkillPanel extends StatelessWidget {
   final Color actionColor;
   final bool selected;
   final bool showName;
+  final AthleteDef? borrowed;
   const AthleteSkillPanel({
     super.key,
     required this.store,
@@ -216,6 +238,7 @@ class AthleteSkillPanel extends StatelessWidget {
     this.actionColor = Poster.accent,
     this.selected = false,
     this.showName = true,
+    this.borrowed,
   });
 
   @override
@@ -240,7 +263,8 @@ class AthleteSkillPanel extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                showName ? (a?.nameZh ?? id) : '技能说明',
+                borrowed != null ? '${a?.nameZh ?? id} · 借用${borrowed!.nameZh}'
+                    : showName ? (a?.nameZh ?? id) : '技能说明',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: PosterText.cardTitle.copyWith(fontSize: 15, color: Poster.ink),
@@ -261,7 +285,7 @@ class AthleteSkillPanel extends StatelessWidget {
             child: SingleChildScrollView(
               physics: const ClampingScrollPhysics(),
               child: Text(
-                a?.abilityTextZh ?? '（暂无描述）',
+                (borrowed ?? a)?.abilityTextZh ?? '（暂无描述）',
                 style: PosterText.body.copyWith(fontSize: 13, height: 1.35, color: Poster.ink),
               ),
             ),

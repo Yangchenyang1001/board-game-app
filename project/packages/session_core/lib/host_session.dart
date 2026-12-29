@@ -441,11 +441,18 @@ class HostSession {
       }
       r.serverSeq++;
       final evJson = [for (final e in events) e.toJson()];
+      final opponentEvents = [
+        for (final e in events)
+          if (e.kind == Ev.reserve && e.data['source'] == 'deck')
+            GameEvent(e.kind, {...e.data}..remove('card_id')).toJson()
+          else
+            e.toJson(),
+      ];
       for (final pl in r.players) {
         if (pl.conn == Conn.offline) continue;
         _send(pl.playerId, Envelope(type: SMsg.event, seq: r.serverSeq, payload: {
           'kind': EventKind.delta,
-          'events': evJson,
+          'events': pl.seat == p.seat ? evJson : opponentEvents,
           'state': _maskedFor(pl.seat),
         }));
       }

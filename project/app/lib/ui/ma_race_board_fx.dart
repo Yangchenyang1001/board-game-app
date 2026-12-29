@@ -12,11 +12,22 @@ sealed class MaBoardFx {
 
 /// 逐格跳跃移动：`athlete` 从 `from` 逐格（可前进/后退/跨多格/传送）跳到 `to`。
 final class MaMoveFx extends MaBoardFx {
-  const MaMoveFx(this.athlete, this.from, this.to, int tick) : super(tick);
+  const MaMoveFx(
+    this.athlete,
+    this.from,
+    this.to,
+    int tick, {
+    this.via = const [],
+    this.pushActor,
+    this.pushFrom,
+  }) : super(tick);
 
   final String athlete;
   final int from;
   final int to;
+  final List<int> via;
+  final String? pushActor;
+  final int? pushFrom;
 
   @override
   String toString() => 'MaMoveFx($athlete, $from→$to, tick=$tick)';

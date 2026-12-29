@@ -28,6 +28,22 @@ Map<String, Object?> maMap(Object? v) =>
 List<Object?> maList(Object? v) => v is List ? v : const [];
 List<String> maStringList(Object? v) => maList(v).map((e) => '$e').toList();
 
+String maRacePower(Map<String, Object?> race, String id) {
+  final positions = maMap(race['positions']).cast<String, int>();
+  final out = {...maStringList(race['finished_order']), ...maStringList(race['eliminated'])};
+  return MaEngine.resolvePower(
+    id,
+    powers: maMap(race['powers']).cast<String, String>(),
+    choice: race['copycat_choice'] as String?,
+    leaders: () {
+      final live = positions.keys.where((key) => !out.contains(key)).toList();
+      if (live.isEmpty) return [];
+      final front = live.map((key) => positions[key]!).reduce(math.max);
+      return live.where((key) => positions[key] == front).toList();
+    },
+  );
+}
+
 String maNick(AppStore store, int seat) {
   for (final p in store.players) {
     if ((p['seat'] as num?)?.toInt() == seat) {
@@ -82,7 +98,8 @@ bool maIsPreRaceKind(String kind) => kind == 'egg_pick' || kind == 'twin_pick';
 
 /// 场上动态事件。
 class MaRaceEvent {
-  const MaRaceEvent(this.text, this.icon, {this.dice = false, this.skill = false});
+  const MaRaceEvent(this.text, this.icon,
+      {this.dice = false, this.skill = false});
   final String text;
   final IconData icon;
   final bool dice;
@@ -107,6 +124,9 @@ class MaRaceTopHud extends StatelessWidget {
     required this.events,
     this.fallbackEvents = const <MaRaceEvent>[],
     this.statusText,
+    this.raceTitle,
+    this.faceTitle,
+    this.scoreStrip,
   });
 
   final VoidCallback? onBack;
@@ -115,6 +135,8 @@ class MaRaceTopHud extends StatelessWidget {
   final List<MaRaceEvent> events;
   final List<MaRaceEvent> fallbackEvents;
   final String? statusText;
+  final String? raceTitle, faceTitle;
+  final Widget? scoreStrip;
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +158,33 @@ class MaRaceTopHud extends StatelessWidget {
               onTap: onBack,
               size: 34,
             ),
-            const Spacer(),
+            if (raceTitle == null)
+              const Spacer()
+            else
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(children: [
+                    Text(raceTitle!, style: PosterText.cardTitle),
+                    const SizedBox(width: 6),
+                    if (faceTitle != null)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: faceTitle == '狂野赛道'
+                              ? Poster.yellow.withValues(alpha: 0.65)
+                              : Poster.cream,
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(color: Poster.ink),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 5, vertical: 3),
+                          child: Text(faceTitle!, style: PosterText.caption),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
             _HeaderIconButton(
               key: const ValueKey('ma-race-rules'),
               icon: Icons.menu_book_outlined,
@@ -154,36 +202,39 @@ class MaRaceTopHud extends StatelessWidget {
             ),
           ]),
           const SizedBox(height: 4),
-          Container(
-            key: const ValueKey('ma-race-event-bar'),
-            padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
-            decoration: BoxDecoration(
-              color: Poster.cream.withValues(alpha: 0.62),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Poster.ink, width: 1.2),
-            ),
-            child: Row(children: [
-              PosterIcon(
-                icon: line?.icon ?? Icons.hourglass_top_rounded,
-                size: 13,
-                color: Poster.ink,
+          if (scoreStrip != null)
+            scoreStrip!
+          else
+            Container(
+              key: const ValueKey('ma-race-event-bar'),
+              padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+              decoration: BoxDecoration(
+                color: Poster.cream.withValues(alpha: 0.62),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Poster.ink, width: 1.2),
               ),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Text(
-                  status,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: PosterText.body.copyWith(
-                    fontSize: 11.5,
-                    height: 1.15,
-                    fontWeight: FontWeight.w800,
-                    color: Poster.ink,
+              child: Row(children: [
+                PosterIcon(
+                  icon: line?.icon ?? Icons.hourglass_top_rounded,
+                  size: 13,
+                  color: Poster.ink,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    status,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: PosterText.body.copyWith(
+                      fontSize: 11.5,
+                      height: 1.15,
+                      fontWeight: FontWeight.w800,
+                      color: Poster.ink,
+                    ),
                   ),
                 ),
-              ),
-            ]),
-          ),
+              ]),
+            ),
         ],
       ),
     );
@@ -331,7 +382,8 @@ class MaRaceScoreboard extends StatelessWidget {
                           const SizedBox(width: 3),
                           Container(
                             key: ValueKey('ma-seat-me-$seat'),
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 4, vertical: 1),
                             decoration: BoxDecoration(
                               color: Poster.yellow,
                               borderRadius: BorderRadius.circular(4),
@@ -444,6 +496,90 @@ class _ChipCount extends StatelessWidget {
 
 /// 底部常驻 HUD：积分板永远显示；显示骰子结果/对方骰面；行动槽按
 /// inspect > pending > 己方 roll > 等待 的优先级展示，非己方回合不渲染 rollAction。
+class MaRaceScoreStrip extends StatelessWidget {
+  const MaRaceScoreStrip({
+    super.key,
+    required this.players,
+    required this.scores,
+    required this.mySeat,
+    required this.turnSeat,
+  });
+
+  final List<Map<String, Object?>> players;
+  final Map<String, Object?> scores;
+  final int mySeat, turnSeat;
+
+  @override
+  Widget build(BuildContext context) {
+    if (players.isEmpty) return const SizedBox.shrink();
+    final columns = players.length > 3 ? 3 : players.length;
+    return Material(
+      color: Poster.cream,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: Poster.ink),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          backgroundColor: Poster.paper,
+          builder: (context) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: MaRaceScoreboard(
+                players: players,
+                scores: scores,
+                mySeat: mySeat,
+              ),
+            ),
+          ),
+        ),
+        child: LayoutBuilder(builder: (context, constraints) {
+          return Wrap(children: [
+            for (final player in players)
+              SizedBox(
+                width: constraints.maxWidth / columns,
+                child: _score(player),
+              ),
+          ]);
+        }),
+      ),
+    );
+  }
+
+  Widget _score(Map<String, Object?> player) {
+    final seat = (player['seat'] as num?)?.toInt() ?? 0;
+    final name = seat == mySeat ? '我' : player['nickname'] as String? ?? '对手';
+    final total = ['gold', 'silver', 'bronze'].fold<int>(0, (sum, kind) {
+      return sum + ((maMap(scores[kind])['$seat'] as num?)?.toInt() ?? 0);
+    });
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+      color: seat == turnSeat ? Poster.yellow.withValues(alpha: 0.26) : null,
+      child: Row(children: [
+        Container(
+          key: ValueKey('ma-seat-color-$seat'),
+          width: 9,
+          height: 9,
+          decoration:
+              BoxDecoration(color: maSeatColor(seat), shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Expanded(
+            child: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: PosterText.caption)),
+        const SizedBox(width: 4),
+        Text('$total',
+            style: PosterText.caption.copyWith(fontWeight: FontWeight.w900)),
+      ]),
+    );
+  }
+}
+
 class MaRaceBottomHud extends StatelessWidget {
   const MaRaceBottomHud({
     super.key,
@@ -458,6 +594,8 @@ class MaRaceBottomHud extends StatelessWidget {
     this.waitingText,
     this.inspectAction,
     this.mySeat,
+    this.showScoreboard = true,
+    this.activity,
   });
 
   final List<Map<String, Object?>> players;
@@ -475,6 +613,8 @@ class MaRaceBottomHud extends StatelessWidget {
 
   /// 当前玩家座位，用于计分板上的「我」标。
   final int? mySeat;
+  final bool showScoreboard;
+  final String? activity;
 
   @override
   Widget build(BuildContext context) {
@@ -494,8 +634,10 @@ class MaRaceBottomHud extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MaRaceScoreboard(players: players, scores: scores, mySeat: mySeat),
-          const SizedBox(height: 4),
+          if (showScoreboard) ...[
+            MaRaceScoreboard(players: players, scores: scores, mySeat: mySeat),
+            const SizedBox(height: 4),
+          ],
           if (diceValue != null) ...[
             Container(
               key: const ValueKey('ma-race-dice'),
@@ -513,12 +655,12 @@ class MaRaceBottomHud extends StatelessWidget {
                   key: ValueKey('dice-$diceTick'),
                   value: diceValue!,
                   trigger: diceTick,
-                  size: 38,
+                  size: showScoreboard ? 38 : 25,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    diceLabel ?? '掷出 $diceValue 点',
+                    activity ?? diceLabel ?? '掷出 $diceValue 点',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: PosterText.body.copyWith(
@@ -530,6 +672,15 @@ class MaRaceBottomHud extends StatelessWidget {
                   ),
                 ),
               ]),
+            ),
+            const SizedBox(height: 4),
+          ],
+          if (diceValue == null && activity != null) ...[
+            MaActionCard(
+              child: Text(activity!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: PosterText.caption),
             ),
             const SizedBox(height: 4),
           ],
@@ -559,19 +710,105 @@ class MaRaceStage extends StatelessWidget {
     required this.board,
     required this.topHud,
     required this.bottomHud,
+    this.arena = false,
+    this.lineup,
+    this.raceProgress,
+    this.raceActivity,
   });
 
   final Widget board;
   final Widget topHud;
   final Widget bottomHud;
+  final bool arena;
+  final Widget? lineup, raceProgress;
+  final Widget? raceActivity;
 
   @override
   Widget build(BuildContext context) {
+    if (arena) {
+      return Stack(fit: StackFit.expand, children: [
+        Image.asset(
+          sceneAsset(context, 'ma_board'),
+          key: const ValueKey('ma-arena-background'),
+          fit: BoxFit.fill,
+          excludeFromSemantics: true,
+        ),
+        SafeArea(child: LayoutBuilder(builder: (context, bounds) {
+          return Column(children: [
+            topHud,
+            if (lineup != null)
+              Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 7, 8, 0),
+                  child: lineup),
+            const SizedBox(height: 7),
+            Expanded(
+              child: LayoutBuilder(builder: (context, area) {
+                final idealWidth = math.max(0.0, area.maxWidth - 16);
+                final progressSpace = raceProgress == null ? 0.0 : 44.0;
+                final showActivity = raceActivity != null &&
+                    area.maxHeight - progressSpace - idealWidth * 450 / 375 >=
+                        58;
+                final width = math.min(idealWidth,
+                    math.max(0.0, area.maxHeight - progressSpace) * 375 / 450);
+                return Column(children: [
+                  Container(
+                    width: width,
+                    height: width * 450 / 375,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(13),
+                      border:
+                          Border.all(color: Poster.ink.withValues(alpha: 0.45)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Poster.ink.withValues(alpha: 0.16),
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: SizedBox.expand(child: board),
+                    ),
+                  ),
+                  if (raceProgress != null)
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.3,
+                          child: raceProgress!,
+                        )),
+                  if (showActivity)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 5, 8, 4),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: raceActivity!,
+                        ),
+                      ),
+                    ),
+                ]);
+              }),
+            ),
+            const SizedBox(height: 5),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: bounds.maxHeight * 0.31),
+              child: SingleChildScrollView(
+                reverse: true,
+                physics: const ClampingScrollPhysics(),
+                child: bottomHud,
+              ),
+            ),
+          ]);
+        })),
+      ]);
+    }
     final insets = MediaQuery.paddingOf(context);
     return LayoutBuilder(builder: (context, constraints) {
       final w = constraints.maxWidth;
       final h = constraints.maxHeight;
-      final scale = math.min(w / MaBoardLayout.stageW, h / MaBoardLayout.stageH);
+      final scale =
+          math.min(w / MaBoardLayout.stageW, h / MaBoardLayout.stageH);
       final boardTop = (h - MaBoardLayout.stageH * scale) / 2;
       // 棋盘 token 命中盒为 84（半宽 42）；最后一行 rowY=450。
       final row3Bottom = boardTop + (MaBoardLayout.rowY.last + 42) * scale;
@@ -629,6 +866,7 @@ class MaActionCard extends StatelessWidget {
         color: Poster.cream,
         padding: padding,
         radius: 12,
+        shadow: false,
         child: child,
       );
 }
@@ -728,24 +966,29 @@ class MaRaceActions extends StatelessWidget {
     required this.race,
     required this.busy,
     required this.onAct,
+    this.flatPrimary = false,
+    this.previewStart,
+    this.previewEnd,
+    this.previewHint,
+    this.onPreview,
+    this.onCancelPreview,
   });
 
   final AppStore store;
   final Map<String, Object?> v, race;
   final bool busy;
   final MaRaceAct onAct;
+  final bool flatPrimary;
+  final int? previewStart, previewEnd;
+  final String? previewHint;
+  final VoidCallback? onPreview, onCancelPreview;
 
   @override
   Widget build(BuildContext context) {
     final flow = v['flow'] as String? ?? '';
     final step = race['turn_step'] as String? ?? '';
     final current = v['current_athlete'] as String?;
-    final powers = maMap(race['powers']);
-    final resolver = current == null
-        ? ''
-        : (powers[current] as String?) ??
-            maAthlete(store, current)?.resolver ??
-            '';
+    final resolver = current == null ? '' : maRacePower(race, current);
     if (v['variant'] == 'two_player' && step == 'order_select') {
       return MaRaceOrderPicker(
         store: store,
@@ -760,20 +1003,81 @@ class MaRaceActions extends StatelessWidget {
     }
     final roll = _rollButton();
     if (resolver == 'legs') {
+      final spaces = store.assets?.ma.athletes['legs']?.pInt('spaces', fallback: 5) ?? 5;
+      if (previewStart != null && previewEnd != null) {
+        return MaActionCard(
+          key: const ValueKey('ma-legs-preview'),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              CharacterAvatar(id: current!, size: 46),
+              const SizedBox(width: 8),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('基础路线  $previewStart → $previewEnd 格',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: PosterText.cardTitle.copyWith(fontSize: 17)),
+                Text(previewHint ?? '实际移动还会受场上技能与地形影响。',
+                  maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: PosterText.caption.copyWith(fontSize: 12)),
+              ])),
+            ]),
+            const SizedBox(height: 6),
+            Row(children: [
+              Expanded(child: PosterButton(
+                label: '取消', height: 44, fontSize: 15,
+                background: Poster.cream, foreground: Poster.ink,
+                onTap: onCancelPreview,
+              )),
+              const SizedBox(width: 8),
+              Expanded(flex: 2, child: PosterButton(
+                key: const ValueKey('ma-legs-confirm'),
+                label: '确认走 $spaces 格', height: 44, fontSize: 16,
+                background: Poster.yellow, foreground: Poster.ink,
+                enabled: !busy,
+                onTap: busy ? null : () => onAct('legs', 'legs'),
+              )),
+            ]),
+          ]),
+        );
+      }
       return MaActionCard(
         key: const ValueKey('ma-roll-card'),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            roll,
-            const SizedBox(height: 6),
-            _maActionButton(
-              label: '长腿 · 固定移动 5 格',
-              icon: Icons.directions_walk_rounded,
-              enabled: !busy,
-              onTap: () => onAct('legs', 'legs'),
-            ),
+            if (flatPrimary) ...[
+              Row(children: [
+                CharacterAvatar(id: current!, size: 58),
+                const SizedBox(width: 10),
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(maAthleteName(store, current),
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: PosterText.cardTitle.copyWith(fontSize: 20)),
+                    Text('正常掷骰，或先预览固定移动 $spaces 格的路线。',
+                      style: PosterText.body.copyWith(fontSize: 12, height: 1.3),
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ],
+                )),
+              ]),
+              const SizedBox(height: 6),
+            ],
+            Row(children: [
+              Expanded(
+                child: PosterButton(
+                  label: '长腿 · 固定移动 $spaces 格',
+                  background: Poster.cream,
+                  foreground: Poster.ink,
+                  height: 46,
+                  fontSize: 13,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  enabled: !busy,
+                  onTap: !busy ? onPreview ?? () => onAct('legs', 'legs') : null,
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(child: roll),
+            ]),
           ],
         ),
       );
@@ -783,8 +1087,9 @@ class MaRaceActions extends StatelessWidget {
       final out = maStringList(race['tripped']).toSet()
         ..addAll(maStringList(race['eliminated']))
         ..addAll(maStringList(race['finished_order']));
-      final targets =
-          positions.keys.where((k) => k != current && !out.contains(k)).toList();
+      final targets = positions.keys
+          .where((k) => k != current && !out.contains(k))
+          .toList();
       return MaActionCard(
         key: const ValueKey('ma-roll-card'),
         child: Column(
@@ -828,7 +1133,8 @@ class MaRaceActions extends StatelessWidget {
                                 enabled: !busy,
                                 onTap: busy
                                     ? null
-                                    : () => onAct('flip:$t', 'flip_flop', {'target': t}),
+                                    : () => onAct(
+                                        'flip:$t', 'flip_flop', {'target': t}),
                               ),
                             ),
                         ]),
@@ -839,6 +1145,7 @@ class MaRaceActions extends StatelessWidget {
         ),
       );
     }
+    if (flatPrimary) return roll;
     return MaActionCard(
       key: const ValueKey('ma-roll-card'),
       child: roll,
@@ -847,25 +1154,43 @@ class MaRaceActions extends StatelessWidget {
 
   /// 掷骰入口（legs/flip_flop 也可正常掷骰，与技能按钮并存）。
   Widget _rollButton() {
+    void roll() {
+      store.sfx.play(SfxKind.dice);
+      onAct('roll', 'roll');
+    }
+
+    if (flatPrimary) {
+      return FilledButton.icon(
+        key: const ValueKey('ma-roll-button'),
+        onPressed: busy ? null : roll,
+        icon: const PosterIcon(
+            icon: Icons.casino_outlined, size: 20, color: Poster.ink),
+        label: Text(busy ? '掷骰中…' : '点我掷骰', style: PosterText.cardTitle),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(46),
+          backgroundColor: Poster.yellow,
+          foregroundColor: Poster.ink,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
+            side: const BorderSide(color: Poster.ink, width: 1.5),
+          ),
+        ),
+      );
+    }
     return PosterGlossButton(
       key: const ValueKey('ma-roll-button'),
       label: busy ? '掷骰中…' : '点我掷骰',
       icon: Icons.casino_outlined,
       background: Poster.yellow,
       foreground: Poster.ink,
-      height: 36,
+      height: 44,
       fontSize: 14,
       letterSpacing: 0.3,
       radius: Poster.radiusMini,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       mini: true,
       enabled: !busy,
-      onTap: busy
-          ? null
-          : () {
-              store.sfx.play(SfxKind.dice);
-              onAct('roll', 'roll');
-            },
+      onTap: busy ? null : roll,
     );
   }
 }
@@ -1010,8 +1335,8 @@ class _MaRaceOrderPickerState extends State<MaRaceOrderPicker> {
               label: '确认出场顺序',
               enabled: ready,
               onTap: ready
-                  ? () =>
-                      widget.onAct('order', 'set_order', {'order': List.of(_picked)})
+                  ? () => widget
+                      .onAct('order', 'set_order', {'order': List.of(_picked)})
                   : null,
             ),
           ]),
@@ -1079,7 +1404,15 @@ class MaRacePendingPrompt extends StatelessWidget {
     final skippable = data['skippable'] == true || kind == 'genius_predict';
     final title = preRace
         ? '赛前准备 · $nick · ${maKindLabel(store, kind, athlete)}'
-        : '$nick · 能力发动';
+        : switch (kind) {
+            'duel' => '选择决斗对手',
+            'hypnotist' => '选择移到同格的选手',
+            'copycat_pick' => '选择要复制的领跑者',
+            'mastermind_predict' => '预测本场冠军',
+            'third_wheel' => '选择目标格',
+            'genius_predict' => '预测骰子点数',
+            _ => '$nick · 能力发动',
+          };
 
     Widget choice;
     switch (kind) {
@@ -1094,7 +1427,8 @@ class MaRacePendingPrompt extends StatelessWidget {
         choice = _pickRow(maStringList(data['targets']));
       case 'third_wheel':
         choice = Wrap(spacing: 6, runSpacing: 4, children: [
-          for (final pos in maList(data['options']).map((e) => (e as num).toInt()))
+          for (final pos
+              in maList(data['options']).map((e) => (e as num).toInt()))
             _maMiniChoice(
               label: '格 $pos',
               enabled: !busy,
@@ -1111,9 +1445,8 @@ class MaRacePendingPrompt extends StatelessWidget {
               child: _maMiniChoice(
                 label: '$n',
                 enabled: !busy,
-                onTap: busy
-                    ? null
-                    : () => onAct('genius:$n', kind, {'value': n}),
+                onTap:
+                    busy ? null : () => onAct('genius:$n', kind, {'value': n}),
               ),
             ),
         ]);
@@ -1150,9 +1483,7 @@ class MaRacePendingPrompt extends StatelessWidget {
               _maMiniChoice(
                 label: '跳过',
                 enabled: !busy,
-                onTap: busy
-                    ? null
-                    : () => onAct('skip', kind, {'skip': true}),
+                onTap: busy ? null : () => onAct('skip', kind, {'skip': true}),
               ),
           ]),
           if (preRace) ...[
@@ -1178,7 +1509,7 @@ class MaRacePendingPrompt extends StatelessWidget {
     );
   }
 
-  /// 竞速内待决候选：纯头像按钮（点击在底部技能面板查看说明/选择）。
+  /// 点击头像预览，确认后才提交目标。
   Widget _pickRow(List<String> opts) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -1294,5 +1625,3 @@ class _MaDiceRollState extends State<_MaDiceRoll> {
     );
   }
 }
-
-

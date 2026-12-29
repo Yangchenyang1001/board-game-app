@@ -33,10 +33,11 @@ bool _isPng(Uint8List bytes) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('wild 背景是 750x1624 的 PNG', () async {
-    const path = 'assets/art/backgrounds/ma_board_wild.png';
+  test('wild 背景是 750x1624 的 WebP', () async {
+    const path = 'assets/compact/ma_board_wild.webp';
     final bytes = await _assetBytes(path);
-    expect(_isPng(bytes), isTrue, reason: '背景必须是 PNG 文件');
+    expect(String.fromCharCodes(bytes.sublist(0, 4)), 'RIFF');
+    expect(String.fromCharCodes(bytes.sublist(8, 12)), 'WEBP');
     final image = await _decode(path);
     expect(image.width, 750);
     expect(image.height, 1624);

@@ -1,6 +1,10 @@
-# board-game-app · 局域网桌游派对
+# 摆局 TableUp · 局域网桌游派对
 
-> 版本 **v0.2.0** ｜ 开发分支 `dev/v0.2.0` ｜ Flutter / Dart ｜  Android × iOS 互通
+**Android 试玩版 v0.2.1** · [下载 ARM64 安装包（16.2 MB）](https://github.com/Yangchenyang1001/board-game-app/releases/download/v0.2.1/TableUp-0.2.1-arm64-v8a.apk) · [其他机型、校验值和更新说明](https://github.com/Yangchenyang1001/board-game-app/releases/tag/v0.2.1)
+
+多数安卓手机选 ARM64。此版使用调试签名，供体验与测试。下载 APK 即可安装，源码压缩包不含安装程序。iOS 版本尚未验证。
+
+![首页、胡闹运动会与宝石对决的界面预览](docs/screenshots/v0.2.1/preview.png)
 
 一个**局域网联机**的桌游派对 App：一台设备当房主（内嵌权威服务器），其余设备在同一 Wi-Fi 下加入即可同玩，无需互联网、无需账号。第一期收录两款桌游：
 
@@ -9,7 +13,7 @@
 | **胡闹运动会**（Magical Athlete） | 2–6 | 轮抽组建 4 人运动员队伍 → 4 场竞速；掷骰移动 + 角色能力连锁结算，按金/银/铜筹码计总分 |
 | **璀璨宝石对决**（Splendor Duel） | 2 | 双人引擎构筑对决：拿筹码 / 购卡 / 预留，攒折扣与特权，先达声望 / 王冠 / 单色胜利条件者胜 |
 
-UI 借鉴**茶杯头（Cuphead）1930s 橡胶管卡通**风格：做旧纸底、粗墨线、硬投影、半调网点。当前角色/卡牌/按钮均为**原创程序矢量占位美术**（不含任何官方资产），正式美术重设计见 [redesign-brief](docs/05-design/redesign-brief.md)。
+进入首页后，一名玩家创建房间，其他玩家在同一 Wi-Fi 下点「加入房间」。点按或上滑便签可翻看游戏提示，点右下角的骰子可以单独掷骰。
 
 ---
 
@@ -19,7 +23,7 @@ UI 借鉴**茶杯头（Cuphead）1930s 橡胶管卡通**风格：做旧纸底、
 - **断线重连**：seq/epoch 快照协议，重连恢复座位与凭证；房主失联/玩家离线自动暂停与恢复。
 - **信息隐藏**：对决预留卡对对手掩码（只露张数），主机按座位做可见性裁剪。
 - **规则内置**：App 内规则查阅 + 卡表/运动员查询，离线可玩。
-- **跨平台**：Flutter 单代码库，Android 与 iOS 互通（iOS 需 Mac 构建，见下）。
+- **跨平台**：Flutter 单代码库，本次提供 Android 安装包。
 - **确定性规则引擎**：纯 Dart、种子驱动随机，便于回放与测试。
 
 ## 技术栈与架构
@@ -40,7 +44,7 @@ project/
 ```
 
 - **权威主机**：房主设备跑 `session_core` 主机端，所有行动经主机校验后广播快照；客户端只渲染视图 + 发送意图。
-- **规则与美术分离**：规则数据在 `app/assets/rules/*.json`（athletes/tracks/chips/cards/royals/config），美术占位在代码矢量绘制，正式美术将放 `assets/art/`。
+- **规则与美术分离**：规则数据在 `project/app/assets/rules/`，原图与压缩资源分别位于 `project/app/assets/art/` 和 `project/app/assets/compact/`。
 
 ## 快速开始
 
@@ -50,7 +54,7 @@ project/
 cd project/app
 flutter pub get          # 依赖 rules_core / session_core（path 引用）
 flutter run              # 真机或模拟器
-flutter build apk --debug   # 产物 build/app/outputs/flutter-apk/app-debug.apk
+flutter build apk --release --split-per-abi  # 产物在 build/app/outputs/flutter-apk/
 ```
 
 iOS：需 macOS + Xcode，`flutter build ios`（本仓库未在 Mac 上验证）。
@@ -122,8 +126,8 @@ flutter analyze                    # 静态检查（应无问题）
 
 ## 版本与分支
 
-- `main`：v0.1.0 基线。
-- `dev/v0.2.0`：当前开发分支（v0.2.0），按作用拆分 commit（`fix(net)/fix(ui)/fix(rules)/feat(ui)/chore(release)`）。
+- [v0.2.1 源码](https://github.com/Yangchenyang1001/board-game-app/tree/v0.2.1) · [打包与验证记录](docs/06-testing/tableup-0.2.1-android.md)
+- 本次发布分支为 `release/v0.2.1`，历史开发分支为 `dev/v0.2.0`。
 - 提交约定：`fix:` 缺陷修复、`feat:` 新功能、`chore:` 版本/工具/文档；body 列缺陷编号（B-xx/E-xx，见 review-impl）。
 
 ## 已知限制 / 占位

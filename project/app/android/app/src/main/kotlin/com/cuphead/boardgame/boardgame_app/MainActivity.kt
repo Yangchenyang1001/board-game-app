@@ -51,10 +51,14 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "boardgame/sfx")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "music" -> {
+                        music.update(call.argument<String>("scene"), call.argument<Double>("volume"))
+                        result.success(true)
+                    }
                     "play" -> {
                         val kind = call.argument<String>("kind") ?: "tap"
                         try {
-                            playTone(kind)
+                            playTone(kind, (call.argument<Double>("volume") ?: 0.45).toFloat().coerceIn(0f, 1f))
                             result.success(true)
                         } catch (e: Exception) {
                             result.error("SFX_PLAY", e.message, null)
@@ -65,7 +69,24 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun playTone(kind: String) {
+    private val music by lazy { SceneMusic(applicationContext) }
+
+    override fun onResume() {
+        super.onResume()
+        music.foreground = true
+    }
+
+    override fun onPause() {
+        music.foreground = false
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        music.release()
+        super.onDestroy()
+    }
+
+    private fun playTone(kind: String, volume: Float) {
         val (freq, ms) = when (kind) {
             "join" -> 660.0 to 110
             "card" -> 740.0 to 90
@@ -103,6 +124,7 @@ class MainActivity : FlutterActivity() {
                     .setBufferSizeInBytes(buf.size * 2)
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
+                track.setVolume(volume)
                 track.write(buf, 0, buf.size)
                 track.setPlaybackHeadPosition(0)
                 track.play()

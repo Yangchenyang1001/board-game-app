@@ -1,4 +1,4 @@
-/// 运动员头像：统一走 ArtSlot 占位（assets/art/athletes/<id>.png）。
+/// 运动员头像：统一走 ArtSlot 占位（assets/compact/<id>.webp）。
 /// 缺图时显示海报风占位块（奶油底 + 墨边 + 「占位」角标）。
 /// 旧的橡皮管小怪物矢量绘制已移除（规范：界面编辑海报风，不使用吉祥物/角色插画）。
 library;
@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import '../theme/poster_theme.dart';
 import 'poster_ui.dart';
 
-/// 运动员棋子：优先 `assets/art/athletes/token_<id>.png`，缺图回退为圆形头像。
+/// 运动员棋子：优先 `assets/compact/token_<id>.webp`，缺图回退为圆形头像。
 class AthleteToken extends StatelessWidget {
   final String id;
   final double size;
@@ -18,7 +18,7 @@ class AthleteToken extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final img = Image.asset(
-      'assets/art/athletes/token_$id.png',
+      'assets/compact/token_$id.webp',
       width: size,
       height: size,
       fit: BoxFit.contain,

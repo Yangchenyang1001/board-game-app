@@ -72,6 +72,8 @@ class MaEngine {
   }) {
     final s = MaSessionState.fromJson(src.toJson());
     final ev = <GameEvent>[];
+    // The guard applies to the resolution of one action, not the whole race.
+    if (s.phase == 'race') s.race.chainCount = 0;
     _dispatch(s, seat, type, payload, ev);
     return (state: s, events: ev);
   }
@@ -405,6 +407,10 @@ class MaEngine {
   // ---------- racer 回合 ----------
 
   void _startRacerTurn(MaSessionState s, List<GameEvent> ev, String a) {
+    if (_onlyHareRemains(s)) {
+      _endRace(s, ev);
+      return;
+    }
     final r = s.race;
     r.turnStartPos[a] = r.positions[a]!;
     r.rerollUsed.remove(a);
@@ -654,15 +660,20 @@ class MaEngine {
 
   // ---------- 移动 / 越线 / 停止 ----------
 
+  bool _blocksOvershoot(MaSessionState s, String athlete, int to) =>
+      to > defs.track(s.raceIndex).length &&
+      activeRacers(s).any((other) =>
+          other != athlete && resolverOf(s, other) == 'stickler');
+
   void moveRacer(MaSessionState s, List<GameEvent> ev, String a,
-      int spaces, {bool main = false}) {
+      int spaces, {bool main = false,
+      Set<(String, String, int)>? pushbacks}) {
     if (spaces == 0 || s.phase != 'race') return;
     final r = s.race;
     final track = defs.track(s.raceIndex);
     final from = r.positions[a]!;
     var to = from + spaces;
-    final stickler = activeRacers(s).any((o) => o != a && resolverOf(s, o) == 'stickler');
-    if (spaces > 0 && to > track.length && stickler) {
+    if (spaces > 0 && _blocksOvershoot(s, a, to)) {
       _emit(ev, 'log', {'text': '$a 超过终点，Stickler 取消移动'});
       return;
     }
@@ -673,14 +684,14 @@ class MaEngine {
         cursor++;
         if (cursor >= track.length) break;
         if (_occupiedByOther(s, cursor, a)) {
-          powerHappened(s, ev, a);
+          powerHappened(s, ev, a, pushbacks: pushbacks);
           if (s.phase != 'race') return;
           continue;
         }
         remaining--;
       }
       to = cursor > track.length ? track.length : cursor;
-      if (to > track.length && stickler) {
+      if (_blocksOvershoot(s, a, to)) {
         _emit(ev, 'log', {'text': '$a Leaptoad 超过终点，Stickler 取消'});
         return;
       }
@@ -692,11 +703,12 @@ class MaEngine {
         if (from < po && to > po) {
           if (resolverOf(s, o) == 'banana') {
             trip(s, ev, a);
-            powerHappened(s, ev, o);
+            powerHappened(s, ev, o, pushbacks: pushbacks);
           }
           if (resolverOf(s, a) == 'centaur') {
-            moveRacer(s, ev, o, defs.athlete('centaur').pInt('spaces'));
-            powerHappened(s, ev, a);
+            moveRacer(s, ev, o, defs.athlete('centaur').pInt('spaces'),
+                pushbacks: pushbacks);
+            powerHappened(s, ev, a, pushbacks: pushbacks);
             if (s.phase != 'race') return;
           }
         }
@@ -708,7 +720,7 @@ class MaEngine {
       _crossFinish(s, ev, a);
       return;
     }
-    _onStop(s, ev, a, from);
+    _onStop(s, ev, a, from, pushbacks);
   }
 
   void warpRacer(MaSessionState s, List<GameEvent> ev, String a, int to) {
@@ -747,7 +759,8 @@ class MaEngine {
     if (activeRacers(s).isEmpty) _endRace(s, ev);
   }
 
-  void _onStop(MaSessionState s, List<GameEvent> ev, String a, int? fromPos) {
+  void _onStop(MaSessionState s, List<GameEvent> ev, String a, int? fromPos,
+      [Set<(String, String, int)>? pushbacks]) {
     if (s.phase != 'race') return;
     final r = s.race;
     final track = defs.track(s.raceIndex);
@@ -756,7 +769,7 @@ class MaEngine {
     final sq = track.squareAt(p);
     switch (sq.type) {
       case SquareType.arrow:
-        moveRacer(s, ev, a, sq.param ?? 0);
+        moveRacer(s, ev, a, sq.param ?? 0, pushbacks: pushbacks);
         return;
       case SquareType.trip:
         trip(s, ev, a);
@@ -766,7 +779,7 @@ class MaEngine {
         _emit(ev, 'star', {'athlete': a, 'seat': s.seatOf(a)});
       case SquareType.mud:
         if (p == 0) return;
-        moveRacer(s, ev, a, sq.param ?? -1);
+        moveRacer(s, ev, a, sq.param ?? -1, pushbacks: pushbacks);
         return;
       default:
         break;
@@ -780,7 +793,15 @@ class MaEngine {
         final np = (p - behind).clamp(0, track.length);
         r.positions[a] = np;
         _emit(ev, 'pushback', {'athlete': a, 'from': p, 'to': np, 'by': baby});
-        _onStop(s, ev, a, p);
+        final chain = pushbacks ?? <(String, String, int)>{};
+        final trigger = (baby, a, p);
+        // The pushback still stands when a Scoocher re-enters this same square.
+        if (!chain.add(trigger)) return;
+        powerHappened(s, ev, baby, pushbacks: chain);
+        if (_isActive(s, a) && r.positions[a] == np) {
+          _onStop(s, ev, a, null, chain);
+        }
+        chain.remove(trigger);
         return;
       }
     }
@@ -791,7 +812,7 @@ class MaEngine {
         final victim = others[0];
         r.eliminated.add(victim);
         _emit(ev, 'eliminated', {'athlete': victim, 'by': a});
-        powerHappened(s, ev, a);
+        powerHappened(s, ev, a, pushbacks: pushbacks);
         if (s.phase != 'race') return;
       }
     }
@@ -799,8 +820,9 @@ class MaEngine {
     if (activeOnSpace(s, p).length == 2) {
       for (final rom in activeRacers(s)) {
         if (resolverOf(s, rom) == 'romantic') {
-          moveRacer(s, ev, rom, defs.athlete('romantic').pInt('spaces'));
-          powerHappened(s, ev, rom);
+          moveRacer(s, ev, rom, defs.athlete('romantic').pInt('spaces'),
+              pushbacks: pushbacks);
+          powerHappened(s, ev, rom, pushbacks: pushbacks);
           if (s.phase != 'race') return;
         }
       }
@@ -812,10 +834,12 @@ class MaEngine {
         for (final o in activeSharing(s, p, a)) {
           trip(s, ev, o);
         }
-        if (activeSharing(s, p, a).isNotEmpty) powerHappened(s, ev, a);
+        if (activeSharing(s, p, a).isNotEmpty) {
+          powerHappened(s, ev, a, pushbacks: pushbacks);
+        }
       } else if (r.positions[baba] == p) {
         trip(s, ev, a);
-        powerHappened(s, ev, baba);
+        powerHappened(s, ev, baba, pushbacks: pushbacks);
       }
       if (s.phase != 'race') return;
     }
@@ -833,7 +857,9 @@ class MaEngine {
     for (final dl in activeRacers(s)) {
       if (resolverOf(s, dl) != 'duelist') continue;
       if (r.positions[dl] != p) continue;
-      final targets = activeSharing(s, p, dl);
+      final targets = activeSharing(s, p, dl)
+          .where((target) => _canDuelMove(s, dl, target))
+          .toList();
       if (targets.isNotEmpty) {
         s.pending.add(MaPending('duel', s.seatOf(dl),
             athlete: dl, data: {'targets': targets, 'skippable': true}));
@@ -849,7 +875,8 @@ class MaEngine {
     }
   }
 
-  void powerHappened(MaSessionState s, List<GameEvent> ev, String a) {
+  void powerHappened(MaSessionState s, List<GameEvent> ev, String a,
+      {Set<(String, String, int)>? pushbacks}) {
     if (s.phase != 'race') return;
     final r = s.race;
     r.chainCount++;
@@ -860,7 +887,8 @@ class MaEngine {
     for (final sc in activeRacers(s)) {
       if (sc == a) continue;
       if (resolverOf(s, sc) == 'scoocher') {
-        moveRacer(s, ev, sc, defs.athlete('scoocher').pInt('spaces'));
+        moveRacer(s, ev, sc, defs.athlete('scoocher').pInt('spaces'),
+            pushbacks: pushbacks);
         if (s.phase != 'race') return;
       }
     }
@@ -908,6 +936,10 @@ class MaEngine {
 
   void _advanceSeat(MaSessionState s, List<GameEvent> ev) {
     if (s.phase != 'race') return;
+    if (_onlyHareRemains(s)) {
+      _endRace(s, ev);
+      return;
+    }
     final n = s.seatCount;
     int next;
     if (s.extraTurnSeat != null) {
@@ -954,6 +986,11 @@ class MaEngine {
 
   bool _seatHasActive(MaSessionState s, int seat) =>
       _raceEntries(s, s.raceIndex).any((e) => e.seat == seat && _isActive(s, e.athleteId));
+
+  bool _onlyHareRemains(MaSessionState s) {
+    final racers = activeRacers(s);
+    return racers.length == 1 && resolverOf(s, racers.single) == 'hare';
+  }
 
   // ---------- 结算 ----------
 
@@ -1161,7 +1198,15 @@ class MaEngine {
     _seedPostRoll(s, ev, a);
   }
 
+  bool _canDuelMove(MaSessionState s, String duelist, String target) {
+    final spaces = defs.athlete('duelist').pInt('spaces');
+    return !_blocksOvershoot(s, duelist, s.race.positions[duelist]! + spaces) ||
+        !_blocksOvershoot(s, target, s.race.positions[target]! + spaces);
+  }
+
   void _duel(MaSessionState s, List<GameEvent> ev, String dl, String target) {
+    if (!_isActive(s, dl) || !_isActive(s, target) ||
+        !_canDuelMove(s, dl, target)) return;
     final rd = s.rng.die();
     final rt = s.rng.die();
     _emit(ev, 'dice', {'seat': s.seatOf(dl), 'athlete': dl, 'value': rd, 'duel': true});
@@ -1172,7 +1217,8 @@ class MaEngine {
     if (s.phase != 'race') return;
     // 仍同格 → 可再决斗
     if (s.race.positions[dl] == s.race.positions[target] &&
-        _isActive(s, dl) && _isActive(s, target)) {
+        _isActive(s, dl) && _isActive(s, target) &&
+        _canDuelMove(s, dl, target)) {
       s.pending.add(MaPending('duel', s.seatOf(dl),
           athlete: dl, data: {'targets': [target], 'skippable': true}));
     }
@@ -1204,14 +1250,24 @@ class MaEngine {
   String _baseId(MaSessionState s, String a) => s.race.powers[a] ?? a;
 
   String resolverOf(MaSessionState s, String a, {Set<String>? seen}) {
+    return resolvePower(a, powers: s.race.powers, leaders: () => leaders(s),
+        choice: s.race.copycatChoice, seen: seen);
+  }
+
+  /// 竞速界面与行动判定共用能力来源，只有模仿者需要查询领跑者。
+  static String resolvePower(String a, {
+    required Map<String, String> powers,
+    required List<String> Function() leaders,
+    required String? choice,
+    Set<String>? seen,
+  }) {
     seen ??= <String>{};
     if (seen.contains(a)) return a;
     seen.add(a);
-    final b = _baseId(s, a);
+    final b = powers[a] ?? a;
     if (b != 'copycat') return b;
-    final lead = leaders(s);
+    final lead = leaders();
     if (lead.isEmpty) return 'copycat';
-    final choice = s.race.copycatChoice;
     String target;
     if (choice != null && lead.contains(choice) && choice != a) {
       target = choice;
@@ -1223,7 +1279,7 @@ class MaEngine {
       target = others[0];
     }
     if (target == a) return 'copycat';
-    return resolverOf(s, target, seen: seen);
+    return resolvePower(target, powers: powers, leaders: leaders, choice: choice, seen: seen);
   }
 
   List<String> activeRacers(MaSessionState s) => s.activeRacers();
@@ -1278,7 +1334,6 @@ class MaEngine {
   // ---------- 掷骰定序 ----------
 
   ({int seat, List<int> rolls}) _rollFirst(Rng rng, int n) {
-    final seats = [for (var i = 0; i < n; i++) i];
     while (true) {
       final rolls = [for (var i = 0; i < n; i++) rng.die()];
       final max = rolls.reduce((a, b) => a > b ? a : b);

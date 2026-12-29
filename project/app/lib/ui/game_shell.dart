@@ -17,8 +17,8 @@ import 'ma_pages.dart';
 import 'sd_pages.dart';
 
 /// 根路由观察者：首页重新露出时轮换随机背景。
-final RouteObserver<ModalRoute<dynamic>> appRouteObserver =
-    RouteObserver<ModalRoute<dynamic>>();
+final RouteObserver<PageRoute<dynamic>> appRouteObserver =
+    RouteObserver<PageRoute<dynamic>>();
 
 class StoreScope extends InheritedNotifier<AppStore> {
   const StoreScope({super.key, required AppStore store, required super.child})
@@ -107,6 +107,11 @@ class _RootRouterState extends State<RootRouter> {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
+    final inMatch = store.inRoom && store.roomState != 'lobby';
+    store.sfx.scene(store.loading || store.loadError != null
+        ? 'off'
+        : !inMatch ? 'home'
+        : store.gameId == 'magical_athlete' ? 'race' : 'gems');
     // 错误吐司（与 posterToast 同款）
     if (store.errorTick != _lastErrorTick) {
       _lastErrorTick = store.errorTick;

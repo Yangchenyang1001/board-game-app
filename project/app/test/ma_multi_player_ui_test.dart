@@ -221,6 +221,54 @@ Map<String, Object?> _raceResultView() {
 }
 
 void main() {
+  testWidgets('派员时八名选手每行四名，放大字体仍保持两行', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final store = await _store();
+    store.fakeView = {
+      ..._selectView(),
+      'variant': 'two_player',
+      'draft': {
+        'teams': {'0': _allIds.take(8).toList()},
+      },
+    };
+    for (final size in [const Size(393, 852), const Size(320, 568)]) {
+      tester.view.physicalSize = size;
+      tester.platformDispatcher.textScaleFactorTestValue = size.width == 320 ? 1.3 : 1;
+      await tester.pumpWidget(_app(store));
+      await tester.pumpAndSettle();
+      final cards = find.byType(AthleteIconTile);
+      expect(cards, findsNWidgets(8));
+      final rects = [for (var i = 0; i < 8; i++) tester.getRect(cards.at(i))];
+      expect(rects[4].top, greaterThan(rects[0].bottom));
+      for (var i = 0; i < 4; i++) {
+        expect(rects[i].top, rects.first.top);
+        expect(rects[i + 4].top, rects[4].top);
+        expect(rects[i + 4].left, rects[i].left);
+      }
+      expect(rects.last.bottom, lessThan(tester.getTopLeft(find.text('确认派出（0/2）')).dy));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('窄屏放大字体时派员标题和操作栏完整显示', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await _store();
+    store.fakeView = _selectView();
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(_app(store));
+    await tester.pump();
+    expect(find.text('我的剩余队伍'), findsOneWidget);
+    final last = tester.getRect(find.byType(AthleteIconTile).last);
+    expect(last.bottom, lessThan(tester.getTopLeft(find.text('确认派出（0/1）')).dy));
+    expect(find.text('确认派出（0/1）'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('标准 6 人轮抽：4 个队伍格/12 张明牌池，底部技能面板按可选取策略显示按钮',
       (tester) async {
     tester.view.physicalSize = const Size(375, 812);
@@ -317,7 +365,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('标准 6 人竞速：360×800 与 375×812 底部无溢出，6 个玩家色标与 6 个箭头齐全',
+  testWidgets('标准 6 人竞速：360×800 与 375×812 底部无溢出，6 个玩家色标与 6 个底座齐全',
       (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -339,8 +387,11 @@ void main() {
       for (var i = 0; i < 6; i++) {
         expect(find.byKey(ValueKey('ma-seat-color-$i')), findsOneWidget,
             reason: '$size seat$i color');
-        expect(find.byKey(ValueKey('ma-owner-arrow-${_raceIds[i]}')), findsOneWidget,
+        expect(find.byKey(ValueKey('ma-base-disc-${_raceIds[i]}')), findsOneWidget,
             reason: '$size ${_raceIds[i]} arrow');
+        expect(tester.widget<Text>(
+          find.byKey(ValueKey('ma-base-seat-${_raceIds[i]}')),
+        ).data, '${i + 1}');
       }
       expect(tester.takeException(), isNull, reason: '$size no overflow');
     }

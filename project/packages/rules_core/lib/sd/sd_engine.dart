@@ -351,9 +351,9 @@ class SdEngine {
       throw const IllegalAction('E_ILLEGAL', '盘上没有黄金，不能预留');
     }
     final source = p['source'] as String? ?? 'row';
+    final level = (p['level'] as num?)?.toInt() ?? 0;
     String cardId;
     if (source == 'row') {
-      final level = (p['level'] as num?)?.toInt() ?? 0;
       final index = (p['index'] as num?)?.toInt() ?? -1;
       if (level < 1 || level > 3 ||
           index < 0 || index >= s.market.rows[level - 1].length) {
@@ -369,7 +369,6 @@ class SdEngine {
               ? null
               : s.market.decks[level - 1].removeLast();
     } else if (source == 'deck') {
-      final level = (p['level'] as num?)?.toInt() ?? 0;
       if (level < 1 || level > 3 || s.market.decks[level - 1].isEmpty) {
         throw const IllegalAction('E_ILLEGAL', '该牌堆已空');
       }
@@ -380,8 +379,12 @@ class SdEngine {
     s.market.board[goldIdx] = null;
     s.me.addToken(TokenColor.gold);
     s.me.reserved.add(cardId);
-    ev.add(GameEvent(Ev.reserve,
-        {'seat': s.turnSeat, 'source': source, 'card_id': cardId}));
+    ev.add(GameEvent(Ev.reserve, {
+      'seat': s.turnSeat,
+      'source': source,
+      if (source == 'deck') 'level': level,
+      'card_id': cardId,
+    }));
   }
 
   void _buy(SdSessionState s, Map<String, Object?> p, List<GameEvent> ev) {

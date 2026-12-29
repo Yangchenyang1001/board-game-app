@@ -24,6 +24,16 @@ void main() {
     expect(out.single.sound, SfxKind.dice);
   });
 
+  test('redacted reserve describes a deck draw without a card name', () {
+    final out = run([
+      {
+        'kind': Ev.reserve,
+        'data': {'seat': 0, 'source': 'deck', 'level': 2},
+      },
+    ]);
+    expect(out.single.text, '房主甲 预留了一张 2 级顶牌');
+  });
+
   test('purchase, privilege gain/use and win are translated', () {
     final out = run([
       {

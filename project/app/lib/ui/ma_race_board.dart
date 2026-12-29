@@ -55,10 +55,15 @@ class MaRaceBoard extends StatefulWidget {
     this.onMoveIdle,
     this.motionEnabled = true,
     this.owners = const <String, int>{},
+    this.arena = false,
+    this.onInspectGroup,
+    this.showSeatNumbers = false,
+    this.previewStart,
+    this.previewEnd,
   });
 
   /// 赛道面：`'mild'` 或 `'wild'`；其他值按 mild 处理。决定背景图
-  /// `assets/art/backgrounds/ma_board_${face}.png`（缺图退化为色块）。
+  /// `assets/compact/ma_board_${face}.webp`（缺图退化为色块）。
   final String face;
 
   /// 赛道格数（终点索引为 length，默认 30 → 31 个落点）。
@@ -104,6 +109,12 @@ class MaRaceBoard extends StatefulWidget {
 
   /// 运动员 id → 所属玩家座位；用于棋子底座与玩家色环（缺省保持原配色）。
   final Map<String, int> owners;
+  final bool arena;
+  final ValueChanged<List<String>>? onInspectGroup;
+  final bool showSeatNumbers;
+
+  /// 本机技能草案，只标记路径，不改变棋子的权威位置。
+  final int? previewStart, previewEnd;
 
   /// 单跳（一格）动画时长。
   static const Duration hopDuration = Duration(milliseconds: _kHopMs);
@@ -247,7 +258,7 @@ class _MaRaceBoardState extends State<MaRaceBoard>
       startStation = _clampInt(fx.from, 0, len).toDouble();
     }
     // 连续 fx 到达：从当前（可能是跳跃中的小数站点）位置继续走向最新目标，不瞬移。
-    if ((startStation - target).abs() < 1e-6) {
+    if ((startStation - target).abs() < 1e-6 && fx.via.isEmpty) {
       _moves.remove(fx.athlete);
       return;
     }
@@ -258,10 +269,16 @@ class _MaRaceBoardState extends State<MaRaceBoard>
       athlete: fx.athlete,
       from: startStation,
       to: target,
+      via: [for (final stop in fx.via) _clampInt(stop, 0, len)],
       startMs: now,
       hopMs: _kHopMs,
       arc: _kMoveArc,
     );
+    if (fx.pushActor case final String actor) {
+      final beforePush = _moves[fx.athlete]!.hopsUntil(fx.pushFrom);
+      _startAbility(MaAbilityFx({actor, fx.athlete}, fx.tick),
+          now + beforePush * _kHopMs);
+    }
   }
 
   void _startAbility(MaAbilityFx fx, int now) {
@@ -293,7 +310,7 @@ class _MaRaceBoardState extends State<MaRaceBoard>
     _moves.removeWhere((_, m) => !m.isActive(now));
     _tripBursts.removeWhere((b) => !b.isActive(now));
     _starBursts.removeWhere((b) => !b.isActive(now));
-    _abilityBursts.removeWhere((b) => !b.isActive(now));
+    _abilityBursts.removeWhere((b) => now >= b.startMs + b.durationMs);
   }
 
   bool _hasActiveMoves(int now) => _moves.values.any((m) => m.isActive(now));
@@ -302,7 +319,7 @@ class _MaRaceBoardState extends State<MaRaceBoard>
       _hasActiveMoves(now) ||
       _tripBursts.any((b) => b.isActive(now)) ||
       _starBursts.any((b) => b.isActive(now)) ||
-      _abilityBursts.any((b) => b.isActive(now));
+      _abilityBursts.isNotEmpty;
 
   /// 在帧后检查位移是否全部落定；动画中途到达的新位移会重置代次，旧回调自动作废。
   void _scheduleMoveIdleCheck() {
@@ -363,39 +380,18 @@ class _MaRaceBoardState extends State<MaRaceBoard>
     return ids;
   }
 
-  int _compareInStation(String a, String b) {
-    final ca = a == widget.current ? 0 : 1;
-    final cb = b == widget.current ? 0 : 1;
-    if (ca != cb) return ca.compareTo(cb);
-    return a.compareTo(b);
-  }
-
   Offset _stackOffset(int k, int n) {
     if (n <= 1) return Offset.zero;
-    if (n == 2) return k == 0 ? const Offset(-9, -3) : const Offset(9, 3);
+    // 每格横向只有 45 像素。沿赛道纵向展开，给头像和底座分别留位。
     if (n == 3) {
-      const points = <Offset>[
-        Offset(-12, -6),
-        Offset(12, -6),
-        Offset(0, 9),
-      ];
-      return points[k % points.length];
+      return const [Offset(-11, -8), Offset(11, -8), Offset(0, 13)][k];
     }
-    if (n == 4) {
-      const points = <Offset>[
-        Offset(-11, -8),
-        Offset(11, -8),
-        Offset(-11, 8),
-        Offset(11, 8),
-      ];
-      return points[k % points.length];
-    }
-    // 5–6 枚：两列三行；5 枚时末枚居中。含箭头的整体占位不越出 84 点击热区。
     final rows = (n / 2).ceil();
     final row = k ~/ 2;
-    final dy = (row - (rows - 1) / 2) * 18.0;
+    final spacing = n <= 4 ? 30.0 : 25.0;
+    final dy = (row - (rows - 1) / 2) * spacing - 3;
     if (n.isOdd && k == n - 1) return Offset(0, dy);
-    final dx = k.isEven ? -10.0 : 10.0;
+    final dx = k.isEven ? -11.0 : 11.0;
     return Offset(dx, dy);
   }
 
@@ -505,6 +501,30 @@ class _MaRaceBoardState extends State<MaRaceBoard>
   }
 
   Widget _stationDot(int index, SquareType type, Offset center) {
+    if (widget.arena && type == SquareType.normal && index != 0) {
+      return Positioned(
+        left: center.dx - 9,
+        top: center.dy - 7,
+        width: 18,
+        height: 14,
+        child: IgnorePointer(
+          child: Container(
+            key: ValueKey('ma-station-$index'),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Poster.cream.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text('$index',
+                style: PosterText.data.copyWith(
+                    fontSize: 9,
+                    height: 1,
+                    letterSpacing: 0,
+                    color: Poster.ink)),
+          ),
+        ),
+      );
+    }
     Color fill;
     Color fg;
     switch (type) {
@@ -661,9 +681,10 @@ class _MaRaceBoardState extends State<MaRaceBoard>
     final offsets = <String, Offset>{};
     final scales = <String, double>{};
     for (final entry in groups.entries) {
-      final ids = entry.value..sort(_compareInStation);
+      // 同格时切换行动光圈，保留选手原有位置。
+      final ids = entry.value..sort();
       final n = ids.length;
-      final groupScale = n <= 2 ? 1.0 : (n == 3 ? 0.80 : (n == 4 ? 0.76 : 0.66));
+      final groupScale = n == 1 ? 1.0 : (n <= 4 ? 0.66 : 0.57);
       for (var k = 0; k < n; k++) {
         offsets[ids[k]] = _stackOffset(k, n);
         scales[ids[k]] = groupScale;
@@ -676,7 +697,7 @@ class _MaRaceBoardState extends State<MaRaceBoard>
       Positioned.fill(
         child: IgnorePointer(
           child: Image.asset(
-            'assets/art/backgrounds/ma_board_$face.png',
+            'assets/compact/ma_board_$face.webp',
             key: const ValueKey('ma-board-bg'),
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => ColoredBox(
@@ -740,10 +761,37 @@ class _MaRaceBoardState extends State<MaRaceBoard>
         children.add(_stationDot(i, type, c));
       }
     }
-    children.add(_finishBanner(
-      MaBoardLayout.stationCenter(len, len),
-      wild: face == 'wild',
-    ));
+    final start = widget.previewStart, end = widget.previewEnd;
+    if (start != null && end != null && start >= 0 && end <= len && start < end) {
+      for (var i = start + 1; i <= end; i++) {
+        final center = MaBoardLayout.stationCenter(i, len);
+        final radius = i == end ? 22.0 : 15.0;
+        children.add(Positioned(
+          left: center.dx - radius,
+          top: center.dy - radius,
+          width: radius * 2,
+          height: radius * 2,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: ValueKey('ma-preview-station-$i'),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Poster.yellow, width: i == end ? 4 : 3),
+                boxShadow: const [BoxShadow(
+                  color: Poster.ink, spreadRadius: 1.5, blurStyle: BlurStyle.outer,
+                )],
+              ),
+            ),
+          ),
+        ));
+      }
+    }
+    if (!widget.arena || face == 'wild') {
+      children.add(_finishBanner(
+        MaBoardLayout.stationCenter(len, len),
+        wild: face == 'wild',
+      ));
+    }
 
     // racers 已按“当前棋手最前”排序；逆序绘制让当前棋手在最上层。
     for (var i = racers.length - 1; i >= 0; i--) {
@@ -756,19 +804,29 @@ class _MaRaceBoardState extends State<MaRaceBoard>
           offset: offsets[id] ?? Offset.zero,
           groupScale: scales[id] ?? 1.0,
           phaseOffset: i * 0.7,
+          group: groups[_posOf(id)]!,
         ),
       );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final fullStage = SizedBox(
+          width: MaBoardLayout.stageW,
+          height: MaBoardLayout.stageH,
+          child: Stack(clipBehavior: Clip.none, children: children),
+        );
         return FittedBox(
           fit: BoxFit.contain,
-          child: SizedBox(
-            width: MaBoardLayout.stageW,
-            height: MaBoardLayout.stageH,
-            child: Stack(clipBehavior: Clip.none, children: children),
-          ),
+          child: widget.arena
+              ? SizedBox(
+                  width: MaBoardLayout.stageW,
+                  height: 450,
+                  child: Stack(children: [
+                    Positioned(top: -57, left: 0, child: fullStage),
+                  ]),
+                )
+              : fullStage,
         );
       },
     );
@@ -781,6 +839,7 @@ class _MaRaceBoardState extends State<MaRaceBoard>
     required Offset offset,
     required double groupScale,
     required double phaseOffset,
+    required List<String> group,
   }) {
     final staticCenter = MaBoardLayout.stationCenter(_posOf(id), len);
     Offset center = staticCenter + offset;
@@ -846,7 +905,12 @@ class _MaRaceBoardState extends State<MaRaceBoard>
         tripBurst: tripBurst,
         starBurst: starBurst,
         ownerColor: seat == null ? null : maSeatColor(seat),
-        onTap: widget.onInspect == null ? null : () => widget.onInspect!(id),
+        seatNumber: widget.showSeatNumbers && seat != null ? seat + 1 : null,
+        onTap: group.length > 1 && widget.onInspectGroup != null
+            ? () => widget.onInspectGroup!(List.unmodifiable(group))
+            : widget.onInspect == null
+                ? null
+                : () => widget.onInspect!(id),
       ),
     );
   }
@@ -858,6 +922,7 @@ class _MoveAnim {
     required this.athlete,
     required this.from,
     required this.to,
+    required this.via,
     required this.startMs,
     required this.hopMs,
     required this.arc,
@@ -868,6 +933,7 @@ class _MoveAnim {
   /// 本段动画起点的站点索引（可为小数：上一段动画进行到一半时改目标）。
   final double from;
   final int to;
+  final List<int> via;
   final int startMs;
   final int hopMs;
   final double arc;
@@ -876,17 +942,16 @@ class _MoveAnim {
 
   List<double> _buildWaypoints() {
     final pts = <double>[from];
-    if (to > from) {
-      var next = from.floor() + 1;
-      while (next <= to) {
-        pts.add(next.toDouble());
-        next++;
-      }
-    } else if (to < from) {
-      var next = from.ceil() - 1;
-      while (next >= to) {
-        pts.add(next.toDouble());
-        next--;
+    for (final stop in [...via, to]) {
+      final start = pts.last;
+      if (stop > start) {
+        for (var next = start.floor() + 1; next <= stop; next++) {
+          pts.add(next.toDouble());
+        }
+      } else if (stop < start) {
+        for (var next = start.ceil() - 1; next >= stop; next--) {
+          pts.add(next.toDouble());
+        }
       }
     }
     if (pts.length == 1) pts.add(to.toDouble());
@@ -894,6 +959,11 @@ class _MoveAnim {
   }
 
   int get _hops => _waypoints.length - 1;
+  int hopsUntil(int? station) {
+    if (station == null) return 0;
+    final i = _waypoints.indexOf(station.toDouble());
+    return i < 0 ? 0 : i;
+  }
 
   int get totalMs => _hops * hopMs;
 
@@ -1106,67 +1176,6 @@ class MaBoardArrowSignPainter extends CustomPainter {
       oldDelegate.forward != forward || oldDelegate.steps != steps;
 }
 
-/// 玩家归属吊牌：棋子头顶的圆角座位色小牌（奶油内框 + 墨色硬投影 + 圆钝尾巴）。
-/// 保留旧类名是为了让棋盘与测试继续沿用同一归属契约。
-class MaOwnerArrowPainter extends CustomPainter {
-  const MaOwnerArrowPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    if (w <= 0 || h <= 0) return;
-    final cx = w / 2;
-
-    final bodyH = h * 0.76;
-    final body = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(0, 0, w, bodyH),
-          Radius.circular(w * 0.26),
-        ),
-      );
-    final tailW = w * 0.30;
-    final tail = Path()
-      ..moveTo(cx - tailW / 2, bodyH - 1)
-      ..quadraticBezierTo(cx - tailW * 0.22, h * 0.90, cx, h)
-      ..quadraticBezierTo(cx + tailW * 0.22, h * 0.90, cx + tailW / 2, bodyH - 1)
-      ..close();
-    final tag = Path.combine(PathOperation.union, body, tail);
-
-    canvas.drawPath(
-      tag.shift(Offset(w * 0.06, h * 0.08)),
-      Paint()..color = Poster.ink.withValues(alpha: 0.34),
-    );
-    canvas.drawPath(
-      tag,
-      Paint()
-        ..color = Poster.ink
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.7, w * 0.085)
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.drawPath(tag, Paint()..color = color);
-    final inner = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w * 0.16, h * 0.14, w * 0.68, h * 0.28),
-      Radius.circular(w * 0.10),
-    );
-    canvas.drawRRect(
-      inner,
-      Paint()
-        ..color = Poster.cream.withValues(alpha: 0.92)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.0, w * 0.045),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant MaOwnerArrowPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
 /// 单个棋子：真实 token 贴图 + 底座圆盘/硬投影 + 当前环 + 状态徽标 + 金星/光晕。
 class _TokenView extends StatelessWidget {
   const _TokenView({
@@ -1186,6 +1195,7 @@ class _TokenView extends StatelessWidget {
     required this.starBurst,
     required this.onTap,
     this.ownerColor,
+    this.seatNumber,
   });
 
   final String id;
@@ -1213,9 +1223,9 @@ class _TokenView extends StatelessWidget {
   final double? starBurst;
   final VoidCallback? onTap;
 
-  /// 所属玩家颜色（null 时不画归属牌，底座保持奶油色）。
-  /// 归属用棋子上方的座位色圆角小吊牌表示，不再用圆环包围棋子。
+  /// 所属玩家颜色。未分配座位的棋子使用奶油色底座。
   final Color? ownerColor;
+  final int? seatNumber;
 
   @override
   Widget build(BuildContext context) {
@@ -1256,15 +1266,15 @@ class _TokenView extends StatelessWidget {
               ),
             ),
           Transform.translate(
-            offset: Offset(0, tokenSize * 0.30),
+            offset: Offset(0, tokenSize * 0.50),
             child: Container(
               key: ValueKey('ma-base-disc-$id'),
-              width: tokenSize * 0.66,
-              height: tokenSize * 0.66,
+              width: tokenSize * 0.88,
+              height: tokenSize * 0.29,
               decoration: BoxDecoration(
-                color: Poster.cream,
-                shape: BoxShape.circle,
-                border: Border.all(color: Poster.ink, width: 2),
+                color: ownerColor ?? Poster.cream,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Poster.ink, width: 1.5),
                 boxShadow: const [
                   BoxShadow(
                       color: Poster.ink,
@@ -1275,6 +1285,22 @@ class _TokenView extends StatelessWidget {
             ),
           ),
           AthleteToken(id: id, size: tokenSize, dim: eliminated),
+          if (seatNumber case final int number)
+            Transform.translate(
+              offset: Offset(0, tokenSize * 0.57),
+              child: Text(
+                '$number',
+                key: ValueKey('ma-base-seat-$id'),
+                style: PosterText.caption.copyWith(
+                  fontSize: math.max(7, tokenSize * 0.23),
+                  height: 1,
+                  fontWeight: FontWeight.w900,
+                  color: (ownerColor ?? Poster.cream).computeLuminance() > 0.36
+                      ? Poster.ink
+                      : Poster.cream,
+                ),
+              ),
+            ),
           if (eliminated)
             IgnorePointer(
               child: Container(
@@ -1284,19 +1310,6 @@ class _TokenView extends StatelessWidget {
                 alignment: Alignment.center,
                 child: Icon(Icons.close_rounded,
                     size: tokenSize * 0.9, color: Poster.red),
-              ),
-            ),
-          if (ownerColor != null)
-            Positioned(
-              left: (tokenSize + 12 - tokenSize * 0.64) / 2,
-              top: -tokenSize * 0.52 - 1,
-              width: tokenSize * 0.64,
-              height: tokenSize * 0.52,
-              child: IgnorePointer(
-                child: CustomPaint(
-                  key: ValueKey('ma-owner-arrow-$id'),
-                  painter: MaOwnerArrowPainter(ownerColor!),
-                ),
               ),
             ),
         ],
@@ -1347,8 +1360,8 @@ class _TokenView extends StatelessWidget {
           ),
           if (finished)
             Positioned(
-              right: 6,
-              top: 6,
+              right: (boxSize - tokenSize) / 2 - 5,
+              top: (boxSize - tokenSize) / 2 - 5,
               child: IgnorePointer(
                 child: Container(
                   key: ValueKey('ma-finished-$id'),

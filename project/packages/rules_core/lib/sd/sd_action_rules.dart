@@ -65,6 +65,9 @@ class SdPurchaseCheck {
   /// 万能卡缺少可叠放的带折扣卡。
   final bool needsJokerHost;
 
+  final Map<TokenColor, int> discountedCost;
+  final Map<TokenColor, int> tokenPayment;
+
   /// 折扣后仍不足的宝石/珍珠（按原价颜色，尚未扣黄金）。
   final Map<TokenColor, int> gemShortfall;
   final int goldNeeded;
@@ -74,6 +77,8 @@ class SdPurchaseCheck {
   const SdPurchaseCheck({
     required this.allowed,
     required this.needsJokerHost,
+    required this.discountedCost,
+    required this.tokenPayment,
     required this.gemShortfall,
     required this.goldNeeded,
     required this.goldShort,
@@ -92,12 +97,17 @@ abstract final class SdActionRules {
     required bool hasBonusHost,
   }) {
     final needsJokerHost = def.isJoker && !hasBonusHost;
+    final discountedCost = <TokenColor, int>{};
+    final tokenPayment = <TokenColor, int>{};
     final shortfall = <TokenColor, int>{};
     var goldNeeded = 0;
     for (final e in def.cost.entries) {
       final disc = e.key.isDiscountable ? (bonuses[e.key] ?? 0) : 0;
       final need = (e.value - disc).clamp(0, e.value);
       final have = tokens[e.key] ?? 0;
+      discountedCost[e.key] = need;
+      final paid = have.clamp(0, need);
+      if (paid > 0) tokenPayment[e.key] = paid;
       if (have < need) {
         final missing = need - have;
         shortfall[e.key] = missing;
@@ -110,6 +120,8 @@ abstract final class SdActionRules {
     return SdPurchaseCheck(
       allowed: !needsJokerHost && goldShort == 0,
       needsJokerHost: needsJokerHost,
+      discountedCost: discountedCost,
+      tokenPayment: tokenPayment,
       gemShortfall: shortfall,
       goldNeeded: goldNeeded,
       goldShort: goldShort,

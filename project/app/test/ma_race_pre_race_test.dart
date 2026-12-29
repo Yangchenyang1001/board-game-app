@@ -118,8 +118,35 @@ Widget _app(_FakeStore store) {
 }
 
 void main() {
-  testWidgets('pre_race：对方选蛋时显示赛前准备，不显示轮到你/发动技能/掷骰',
-      (tester) async {
+  testWidgets('长腿预览可撤回，预览本身不会向房主提交行动', (tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = await _store(seat: 1);
+    final view = _view(phase: 'race', current: 'legs', turnSeat: 1);
+    final race = (view['races'] as List).first as Map<String, Object?>;
+    race['positions'] = {'egg': 0, 'twin': 18, 'legs': 13, 'coach': 5};
+    store.fakeView = view;
+    await tester.pumpWidget(_app(store));
+    await tester.pump();
+    final skill = find.textContaining('固定移动 5 格').first;
+    await tester.tap(find.text('长腿 · 固定移动 5 格'));
+    await tester.pump();
+    expect(find.textContaining('13 → 18 格'), findsOneWidget);
+    expect(store.acts, isEmpty);
+    await tester.tap(find.text('取消'));
+    await tester.pump();
+    expect(skill, findsOneWidget);
+    expect(store.acts, isEmpty);
+    await tester.tap(find.text('长腿 · 固定移动 5 格'));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('ma-legs-confirm')));
+    await tester.pump();
+    expect(store.acts, ['legs']);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('pre_race：对方选蛋时显示赛前准备，不显示轮到你/发动技能/掷骰', (tester) async {
     tester.view.physicalSize = const Size(375, 812);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -131,7 +158,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(MaRaceBoard), findsOneWidget);
-    expect(find.text('赛前准备：等待 玩家B 完成「蛋」选择'), findsOneWidget);
+    expect(find.text('第 1/4 场'), findsOneWidget);
     expect(find.text('等待 玩家B 完成赛前准备…'), findsOneWidget);
     expect(find.textContaining('能力发动'), findsNothing);
     expect(find.textContaining('发动技能'), findsNothing);
@@ -140,8 +167,7 @@ void main() {
     expect(find.byType(MaRaceActions), findsNothing);
   });
 
-  testWidgets('pre_race：我方选蛋时在底部选择借用能力，不显示掷骰按钮',
-      (tester) async {
+  testWidgets('pre_race：我方选蛋时在底部选择借用能力，不显示掷骰按钮', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -151,7 +177,7 @@ void main() {
     await tester.pumpWidget(_app(store));
     await tester.pump();
 
-    expect(find.text('赛前准备：选择「蛋」要借用的能力'), findsOneWidget);
+    expect(find.text('第 1/4 场'), findsOneWidget);
     expect(find.text('赛前准备 · 玩家B · 蛋'), findsOneWidget);
     expect(find.text('从抽到的 3 名选手中选 1 名借用能力；选完开赛'), findsOneWidget);
     expect(find.byKey(const ValueKey('ma-pick-egg')), findsOneWidget);

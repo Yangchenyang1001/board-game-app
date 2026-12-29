@@ -32,6 +32,13 @@ class BoardGameApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         navigatorObservers: [appRouteObserver],
         theme: posterTheme(),
+        builder: (context, child) {
+          final media = MediaQuery.of(context);
+          final reduce = StoreScope.of(context).reduceMotion;
+          if (!reduce || media.disableAnimations) return child!;
+          return MediaQuery(
+              data: media.copyWith(disableAnimations: true), child: child!);
+        },
         home: const RootRouter(),
       ),
     );

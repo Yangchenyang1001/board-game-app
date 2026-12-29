@@ -52,10 +52,11 @@ const List<DieFrame> dieRollFrames = [
 const int dieFrameMs = 75;
 
 class DieButton extends StatefulWidget {
-  const DieButton({super.key, this.onRoll, this.size = 104, this.showHint = true});
+  const DieButton({super.key, this.onRoll, this.size = 104, this.showHint = true, this.leading});
   final VoidCallback? onRoll;
   final double size;
   final bool showHint;
+  final Widget? leading;
 
   @override
   State<DieButton> createState() => _DieButtonState();
@@ -158,7 +159,10 @@ class _DieButtonState extends State<DieButton> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _roll,
-            child: die,
+            child: widget.leading == null ? die : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [widget.leading!, die],
+            ),
           ),
         ),
         if (widget.showHint) ...[

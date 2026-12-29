@@ -757,6 +757,71 @@ void main() {
     eq(s.currentAthlete, 'legs', 'active racer starts');
   });
 
+  t('huge baby and borrowed huge baby trigger scoocher', () {
+    for (final baby in ['huge_baby', 'egg']) {
+      final e = MaEngine(defs(), chainLimit: 1);
+      final s = mkRace(e,
+        teams: [['legs'], [baby], ['scoocher']],
+        positions: {'legs': 3, baby: 5, 'scoocher': 10},
+        powers: baby == 'egg' ? {'egg': 'huge_baby'} : null,
+        seed: seedDie(2));
+      s.race.chainCount = 64;
+      final result = rollE(e, s);
+      eq(pos(result.state, 'legs'), 4);
+      eq(pos(result.state, 'scoocher'), 11);
+      eq(result.state.phase, 'race');
+      eq(result.events.firstWhere((event) => event.kind == 'pushback').data['by'], baby);
+    }
+  });
+
+  t('huge baby and scoocher stop repeating the same pushback', () {
+    final e = MaEngine(defs());
+    final s = mkRace(e,
+      teams: [['scoocher'], ['huge_baby'], ['legs']],
+      positions: {'scoocher': 3, 'huge_baby': 5, 'legs': 7},
+      seed: seedDie(2));
+    final result = rollE(e, s);
+    eq(result.state.phase, 'race');
+    eq(pos(result.state, 'scoocher'), 4);
+    eq(result.events.where((event) => event.kind == 'pushback').length, 2);
+    eq(result.state.turnSeat, 1);
+  });
+
+  t('sole hare from a restored order step ends the race with gold only', () {
+    final s = mkRace(E,
+      teams: [['hare', 'centaur'], ['mouth', 'hypnotist']],
+      positions: {'hare': 27, 'centaur': 28, 'mouth': 30, 'hypnotist': 17},
+      eliminated: ['centaur', 'hypnotist'], flow: '');
+    s.race.finishedOrder.add('mouth');
+    final result = E.applyAction(s, seat: 0, type: 'set_order',
+        payload: {'order': ['hare']}).state;
+    eq(result.phase, 'race_result');
+    eq(result.race.finishedOrder, ['mouth']);
+    eq(result.scores.gold[1], E.defs.chips.goldStack.first);
+    ok(result.scores.silver.isEmpty);
+  });
+
+  t('stickler blocks a duel if neither contender can move', () {
+    final s = mkRace(E,
+      teams: [['legs'], ['duelist'], ['stickler']],
+      positions: {'legs': 27, 'duelist': 29, 'stickler': 28},
+      seed: seedDie(2));
+    final moved = roll(E, s);
+    eq(pos(moved, 'legs'), 29);
+    ok(moved.pending.every((p) => p.kind != 'duel'));
+
+    final saved = mkRace(E,
+      teams: [['duelist'], ['legs'], ['stickler']],
+      positions: {'duelist': 29, 'legs': 29, 'stickler': 28},
+      flow: 'move_done');
+    saved.pending.add(MaPending('duel', 0, athlete: 'duelist',
+        data: {'targets': ['legs'], 'skippable': true}));
+    final resumed = ans(E, saved, payload: {'target': 'legs'});
+    ok(resumed.pending.every((p) => p.kind != 'duel'));
+    eq(resumed.phase, 'race');
+    eq(resumed.turnSeat, 1);
+  });
+
   t('loop protection: chainLimit ends race', () {
     final e = MaEngine(defs(length: 40), chainLimit: 3);
     var s = mkRace(e, teams: [['legs'], ['scoocher'], ['banana']], positions: {'legs': 0, 'scoocher': 20, 'banana': 3}, seed: seedDie(5), turnAthlete: 'legs');

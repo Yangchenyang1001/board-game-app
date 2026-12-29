@@ -137,9 +137,8 @@ void main() {
     await tester.pump();
 
     final bg = tester.widget<Image>(find.byKey(const ValueKey('ma-board-bg')));
-    expect(_assetOf(bg), 'assets/art/backgrounds/ma_board_mild.png');
-    final finishRect =
-        tester.getRect(find.byKey(const ValueKey('ma-finish')));
+    expect(_assetOf(bg), 'assets/compact/ma_board_mild.webp');
+    final finishRect = tester.getRect(find.byKey(const ValueKey('ma-finish')));
     final finishCenter = MaBoardLayout.stationCenter(30, 30);
     expect(finishRect.width, closeTo(60, 0.01));
     expect(finishRect.height, closeTo(19, 0.01));
@@ -152,9 +151,9 @@ void main() {
 
     // token 资产必须真实存在（背景/特殊格贴图缺失由 errorBuilder 容忍）。
     final alchemistBytes =
-        await rootBundle.load('assets/art/athletes/token_alchemist.png');
+        await rootBundle.load('assets/compact/token_alchemist.webp');
     expect(alchemistBytes.lengthInBytes, greaterThan(0));
-    final eggBytes = await rootBundle.load('assets/art/athletes/token_egg.png');
+    final eggBytes = await rootBundle.load('assets/compact/token_egg.webp');
     expect(eggBytes.lengthInBytes, greaterThan(0));
 
     await _pumpBoard(
@@ -170,7 +169,7 @@ void main() {
     await tester.pump();
 
     final bg = tester.widget<Image>(find.byKey(const ValueKey('ma-board-bg')));
-    expect(_assetOf(bg), 'assets/art/backgrounds/ma_board_wild.png');
+    expect(_assetOf(bg), 'assets/compact/ma_board_wild.webp');
 
     // wild 终点木牌对齐 p5 荒野战门：44×20 的木牌缩放 1.06 后贴在格纹带上方。
     // 木牌带 1.2° 倾斜，getRect 会返回旋转后的非 AABB 宽高，所以这里校验未旋转的尺寸与中心。
@@ -182,14 +181,14 @@ void main() {
     expect(finishSize.width, closeTo(44 * finishScale, 0.01));
     expect(finishSize.height, closeTo(20 * finishScale, 0.01));
     expect(finishNowCenter.dx, closeTo(finishCenter.dx, 0.01));
-    expect(finishNowCenter.dy,
-        closeTo(finishCenter.dy - 55 * finishScale, 0.01));
+    expect(
+        finishNowCenter.dy, closeTo(finishCenter.dy - 55 * finishScale, 0.01));
 
     Image? alchemistImage;
     for (final widget in tester.widgetList<Image>(find.byType(Image))) {
       if (widget.image is AssetImage &&
           (widget.image as AssetImage).assetName ==
-              'assets/art/athletes/token_alchemist.png') {
+              'assets/compact/token_alchemist.webp') {
         alchemistImage = widget;
       }
     }
@@ -202,14 +201,13 @@ void main() {
     expect(find.byKey(const ValueKey('ma-station-30')), findsNothing);
 
     // 箭头格改成动态圆角路牌；其余特殊格继续使用固定贴图。
-    final signPaint = tester.widget<CustomPaint>(
-        find.byKey(const ValueKey('ma-special-3')));
+    final signPaint =
+        tester.widget<CustomPaint>(find.byKey(const ValueKey('ma-special-3')));
     expect(signPaint.painter, isA<MaBoardArrowSignPainter>());
     final sign = signPaint.painter! as MaBoardArrowSignPainter;
     expect(sign.forward, isTrue);
     expect(sign.steps, 2);
-    expect(find.text('+2'), findsNothing,
-        reason: '数字由 painter 绘制，不新增可重复文本节点');
+    expect(find.text('+2'), findsNothing, reason: '数字由 painter 绘制，不新增可重复文本节点');
 
     final specials = <int, String>{
       6: 'assets/art/ma/special_trip.png',
@@ -292,8 +290,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('onMoveIdle：冲线多格位移全部落定才通知一次，期间重建不提前触发',
-      (tester) async {
+  testWidgets('onMoveIdle：冲线多格位移全部落定才通知一次，期间重建不提前触发', (tester) async {
     await _setStage(tester);
     var idle = 0;
     void onIdle() => idle++;
@@ -334,8 +331,7 @@ void main() {
     expect(idle, 1, reason: '同一段空闲不重复通知');
   });
 
-  testWidgets('onMoveIdle：motionEnabled=false 无过渡时下一帧通知',
-      (tester) async {
+  testWidgets('onMoveIdle：motionEnabled=false 无过渡时下一帧通知', (tester) async {
     await _setStage(tester);
     var idle = 0;
     void onIdle() => idle++;
@@ -680,8 +676,7 @@ void main() {
     expect(maSeatColor(9), const Color(0xFF7A3EB1));
   });
 
-  testWidgets('玩家归属吊牌：上方座位色圆角小牌、底座奶油色、当前黄环保留、无 owners/部分 owners 兼容、点击热区不变',
-      (tester) async {
+  testWidgets('玩家色底座保留行动黄环、无归属回退与点击热区', (tester) async {
     await _setStage(tester);
     final inspected = <String>[];
     final state = await _pumpBoard(
@@ -699,40 +694,25 @@ void main() {
     for (final entry in const <String, int>{'alchemist': 0, 'egg': 1}.entries) {
       final id = entry.key;
       final seat = entry.value;
-      final arrowFinder = find.byKey(ValueKey('ma-owner-arrow-$id'));
-      expect(arrowFinder, findsOneWidget);
-      final arrow = tester.widget<CustomPaint>(arrowFinder);
-      expect(arrow.painter, isA<MaOwnerArrowPainter>());
-      expect((arrow.painter! as MaOwnerArrowPainter).color, maSeatColor(seat),
-          reason: '$id 归属牌应为玩家色');
-      expect(find.byKey(ValueKey('ma-owner-ring-$id')), findsNothing);
-      final base = tester.widget<Container>(
-          find.byKey(ValueKey('ma-base-disc-$id')));
-      expect((base.decoration! as BoxDecoration).color, Poster.cream,
-          reason: '$id 底座不再用玩家色');
-      final hitRect =
-          tester.getRect(find.byKey(ValueKey('ma-token-hit-$id')));
-      final arrowRect = tester.getRect(arrowFinder);
-      expect(arrowRect.center.dx, closeTo(hitRect.center.dx, 0.5));
-      expect(arrowRect.bottom, lessThanOrEqualTo(hitRect.top - 0.5),
-          reason: '$id 归属牌应在棋子上方，不圈住角色');
+      expect(find.byKey(ValueKey('ma-owner-arrow-$id')), findsNothing);
+      final baseFinder = find.byKey(ValueKey('ma-base-disc-$id'));
+      final base = tester.widget<Container>(baseFinder);
+      expect((base.decoration! as BoxDecoration).color, maSeatColor(seat));
+      final hitRect = tester.getRect(find.byKey(ValueKey('ma-token-hit-$id')));
+      expect(
+          tester.getRect(baseFinder).center.dy, greaterThan(hitRect.center.dy));
     }
-
     // 当前回合黄环保留；黄环与棋子同心。
     final currentRect =
         tester.getRect(find.byKey(const ValueKey('ma-current-ring-alchemist')));
-    final hitRect = tester
-        .getRect(find.byKey(const ValueKey('ma-token-hit-alchemist')));
+    final hitRect =
+        tester.getRect(find.byKey(const ValueKey('ma-token-hit-alchemist')));
     expect((currentRect.center - hitRect.center).distance, lessThan(0.5));
     final currentDeco = tester
         .widget<Container>(
             find.byKey(const ValueKey('ma-current-ring-alchemist')))
         .decoration! as BoxDecoration;
     expect(currentDeco.color, Poster.yellow);
-    final arrowRect = tester
-        .getRect(find.byKey(const ValueKey('ma-owner-arrow-alchemist')));
-    expect(arrowRect.bottom, lessThanOrEqualTo(currentRect.top - 1.0));
-
     await tester.tap(find.byKey(const ValueKey('ma-token-hit-alchemist')));
     await tester.pump();
     expect(inspected, const <String>['alchemist']);
@@ -747,19 +727,19 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byKey(const ValueKey('ma-owner-arrow-alchemist')), findsNothing);
+    expect(
+        find.byKey(const ValueKey('ma-owner-arrow-alchemist')), findsNothing);
     expect(find.byKey(const ValueKey('ma-owner-arrow-egg')), findsNothing);
     final base = tester.widget<Container>(
         find.byKey(const ValueKey('ma-base-disc-alchemist')));
     expect((base.decoration! as BoxDecoration).color, Poster.cream);
-    expect(
-        tester.getRect(find.byKey(const ValueKey('ma-token-hit-alchemist'))),
+    expect(tester.getRect(find.byKey(const ValueKey('ma-token-hit-alchemist'))),
         hitRect);
     await tester.tap(find.byKey(const ValueKey('ma-token-hit-alchemist')));
     await tester.pump();
     expect(inspected, const <String>['alchemist', 'alchemist']);
 
-    // 仅部分棋子有 owner：只给有 owner 的棋子画箭头。
+    // 仅部分棋子有归属时，其余底座仍为奶油色。
     state.update(
       _board(
         positions: const <String, int>{'alchemist': 2, 'egg': 8},
@@ -769,11 +749,12 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byKey(const ValueKey('ma-owner-arrow-alchemist')), findsNothing);
-    expect(find.byKey(const ValueKey('ma-owner-arrow-egg')), findsOneWidget);
-    final eggArrow = tester.widget<CustomPaint>(
-        find.byKey(const ValueKey('ma-owner-arrow-egg')));
-    expect((eggArrow.painter! as MaOwnerArrowPainter).color, maSeatColor(3));
+    expect(
+        find.byKey(const ValueKey('ma-owner-arrow-alchemist')), findsNothing);
+    expect(find.byKey(const ValueKey('ma-owner-arrow-egg')), findsNothing);
+    final eggBase = tester
+        .widget<Container>(find.byKey(const ValueKey('ma-base-disc-egg')));
+    expect((eggBase.decoration! as BoxDecoration).color, maSeatColor(3));
   });
 
   testWidgets('箭头路牌按 SquareDef.param 区分前进与后退', (tester) async {
@@ -840,9 +821,11 @@ void main() {
           tester.getCenter(find.byKey(ValueKey('ma-token-$id')))
       ];
       for (var i = 0; i < n; i++) {
-        expect(find.byKey(ValueKey('ma-token-hit-${active[i]}')), findsOneWidget,
+        expect(
+            find.byKey(ValueKey('ma-token-hit-${active[i]}')), findsOneWidget,
             reason: '$n 枚：${active[i]} 热区存在');
-        expect(find.byKey(ValueKey('ma-owner-arrow-${active[i]}')), findsOneWidget,
+        expect(
+            find.byKey(ValueKey('ma-base-disc-${active[i]}')), findsOneWidget,
             reason: '$n 枚：${active[i]} 归属牌存在');
         for (var j = i + 1; j < n; j++) {
           expect(

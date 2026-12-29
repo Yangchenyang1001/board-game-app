@@ -4,6 +4,7 @@
 // 3) 卡片右上角徽章顺序：折扣宝石 → 声望 → 王冠，能力图标留在左上角。
 import 'package:boardgame_app/net/assets_loader.dart';
 import 'package:boardgame_app/state/app_store.dart';
+import 'package:boardgame_app/theme/poster_theme.dart';
 import 'package:boardgame_app/ui/game_shell.dart';
 import 'package:boardgame_app/ui/gem_sprite.dart';
 import 'package:boardgame_app/ui/poster_icons.dart';
@@ -34,6 +35,9 @@ class _FakeSdStore extends AppStore {
 
   @override
   bool get isHost => true;
+
+  @override
+  String get roomState => 'playing';
 
   @override
   void act(String kind, [Map<String, Object?> payload = const {}]) {
@@ -134,6 +138,7 @@ Future<void> _pumpSd(
   _FakeSdStore store, {
   Size size = const Size(375, 812),
   double textScale = 1.0,
+  bool openMarket = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -152,6 +157,12 @@ Future<void> _pumpSd(
     ),
   ));
   await tester.pumpAndSettle();
+  if (openMarket &&
+      store.view?['turn_step'] == 'mandatory' &&
+      find.byKey(const ValueKey('sd-tokens-page')).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(const ValueKey('sd-tab-market')));
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -162,6 +173,8 @@ void main() {
       await _pumpSd(tester, store, size: size);
 
       expect(find.byKey(const ValueKey('sd-market-page')), findsOneWidget);
+      expect(find.text('市场'), findsOneWidget);
+      expect(find.text('宝石市场'), findsNothing);
       expect(find.byKey(const ValueKey('sd-market-card-Carte_35')),
           findsOneWidget);
       expect(find.byKey(const ValueKey('sd-market-card-Carte_38')),
@@ -172,6 +185,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('sd-tab-tokens')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('sd-tokens-page')), findsOneWidget);
+      expect(find.text('公共筹码'), findsOneWidget);
+      expect(find.text('公共筹码 5×5'), findsNothing);
       expect(find.byKey(const ValueKey('sd-token-board-card')), findsOneWidget);
       expect(find.byKey(const ValueKey('sd-token-rules')), findsOneWidget);
       expect(find.byKey(const ValueKey('sd-token-0')), findsOneWidget);
@@ -199,7 +214,6 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.text('已选 3 颗'), findsOneWidget);
-    expect(find.byKey(const ValueKey('sd-tab-tokens-badge')), findsOneWidget);
     expect(find.text('拿取 3 颗'), findsOneWidget);
 
     await tester.tap(find.text('拿取 3 颗'));
@@ -207,7 +221,7 @@ void main() {
     expect(store.calls.last['kind'], 'take_tokens');
     expect((store.calls.last['positions'] as List).cast<int>(), [0, 6, 12]);
     expect(find.byKey(const ValueKey('sd-market-page')), findsOneWidget);
-    expect(find.byKey(const ValueKey('sd-tab-tokens-badge')), findsNothing);
+    expect(find.text('已选 3 颗'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -286,25 +300,129 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('布袋为空时补牌按钮禁用并提示，只能跳过', (tester) async {
+  testWidgets('市场卡边框随持有筹码和黄金更新', (tester) async {
     final store = await _store();
-    final v = _sdView(store, turnStep: 'optional_refill');
-    final market = v['market'] as Map<String, Object?>;
-    market['bag_remaining'] = 0;
-    market['can_refill'] = false;
+    store.setView(_sdView(store));
+    await _pumpSd(tester, store);
+    final card = find.byKey(const ValueKey('sd-market-card-Carte_35'));
+    Color ringColor() {
+      final tile = tester.widget<GestureDetector>(find
+          .descendant(
+            of: card,
+            matching: find.byType(GestureDetector),
+          )
+          .first);
+      final decoration = (tile.child as Container).decoration as BoxDecoration;
+      return (decoration.border! as Border).top.color;
+    }
+
+    expect(ringColor(), Poster.accent);
+    final v = _sdView(store);
+    ((v['boards'] as List).first as Map)['tokens'] = {
+      'green': 4,
+      'red': 1,
+      'gold': 1,
+    };
+    store.setView(v);
+    await tester.pump();
+    expect(ringColor(), Colors.white);
+  });
+
+  testWidgets('没有卡可买时打开筹码页，仍可手动返回市场', (tester) async {
+    final store = await _store();
+    final v = _sdView(store);
+    ((v['boards'] as List).first as Map)['tokens'] = <String, int>{};
+    store.setView(v);
+    await _pumpSd(tester, store, openMarket: false);
+    expect(find.byKey(const ValueKey('sd-tokens-page')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sd-tab-market')));
+    await tester.pumpAndSettle();
+    store.setView(Map<String, Object?>.from(v));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('sd-market-page')), findsOneWidget);
+  });
+
+  testWidgets('买得起自己的预留卡时优先显示市场', (tester) async {
+    final store = await _store();
+    final v = _sdView(store);
+    final board = (v['boards'] as List).first as Map;
+    board['reserved'] = ['Carte_35'];
+    board['tokens'] = {'green': 4, 'red': 1, 'gold': 1};
+    (v['market'] as Map)['rows'] = [
+      [null, null, null, null, null],
+      [null, null, null, null],
+      [null, null, null],
+    ];
+    store.setView(v);
+    await _pumpSd(tester, store, openMarket: false);
+    expect(find.byKey(const ValueKey('sd-market-page')), findsOneWidget);
+    expect(find.text('预留 1/3'), findsOneWidget);
+  });
+
+  testWidgets('购卡详情实付与上报支付一致', (tester) async {
+    final store = await _store();
+    final v = _sdView(store);
+    ((v['boards'] as List).first as Map)['tokens'] = {
+      'green': 4,
+      'red': 1,
+      'gold': 1,
+    };
     store.setView(v);
     await _pumpSd(tester, store);
+    final semantics = tester.ensureSemantics();
+    expect(find.bySemanticsLabel('祖母绿 4 枚'), findsOneWidget);
+    semantics.dispose();
+    await tester.tap(find.byKey(const ValueKey('sd-market-card-Carte_35')));
+    await tester.pumpAndSettle();
+    expect(find.text('红宝石 2 − 1 = 1 · 持有 1'), findsOneWidget);
+    expect(find.text('实付 祖母绿 ×4 · 红宝石 ×1 · 黄金 ×1'), findsOneWidget);
+    await tester.tap(find.text('购买'));
+    await tester.pumpAndSettle();
+    expect(store.calls.single['payment'], {'green': 4, 'red': 1, 'gold': 1});
+  });
 
-    expect(find.text('补充市场（袋空）'), findsOneWidget);
-    expect(find.textContaining('布袋已空'), findsOneWidget);
-    await tester.tap(find.text('补充市场（袋空）'));
+  testWidgets('没有可选动作时依次跳过特权与补盘', (tester) async {
+    final store = await _store();
+    final v = _sdView(store, turnStep: 'optional_privilege');
+    ((v['boards'] as List).first as Map)['privileges'] = 0;
+    store.setView(v);
+    await _pumpSd(tester, store);
+    expect(store.calls.single['kind'], 'skip_privilege');
     await tester.pump();
-    expect(store.calls, isEmpty);
+    expect(store.calls, hasLength(1));
 
-    await tester.tap(find.text('跳过'));
+    final refill = _sdView(store, turnStep: 'optional_refill');
+    final market = refill['market'] as Map<String, Object?>;
+    market['bag_remaining'] = 0;
+    market['can_refill'] = false;
+    store.setView(refill);
     await tester.pump();
-    expect(store.calls.single['kind'], 'skip_refill');
+    expect(store.calls.last['kind'], 'skip_refill');
+    expect(store.calls, hasLength(2));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('选择牌堆顶预留只发送牌堆级别', (tester) async {
+    final store = await _store();
+    store.setView(_sdView(store));
+    await _pumpSd(tester, store);
+    await tester.tap(find.text('牌堆预留'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PosterButton, '预留 2 级顶牌 · 剩余 20 张'));
+    await tester.pumpAndSettle();
+    expect(
+        store.calls.single, {'kind': 'reserve', 'source': 'deck', 'level': 2});
+  });
+
+  testWidgets('对手进入特权阶段不会把自己切离市场', (tester) async {
+    final store = await _store();
+    store.setView(_sdView(store));
+    await _pumpSd(tester, store);
+    store.setView(
+        _sdView(store, turnStep: 'optional_privilege')..['turn_seat'] = 1);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('sd-market-page')), findsOneWidget);
+    expect(store.calls, isEmpty);
   });
 
   testWidgets('我的预留卡再开详情：预留按钮禁用，避免重复预留', (tester) async {
@@ -315,6 +433,8 @@ void main() {
     store.setView(v);
     await _pumpSd(tester, store);
 
+    await tester.tap(find.text('预留 1/3'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('sd-reserved-Carte_35')));
     await tester.pumpAndSettle();
     final reserve =
@@ -392,6 +512,60 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('sd-token-0')));
     await tester.pump();
     expect(store.calls.single, {'kind': 'gain_token_pick', 'pos': 0});
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('公共特权的三张标记跟随牌池，并在两个页签保留', (tester) async {
+    final store = await _store();
+    Map<String, Object?> withPool(int pool) {
+      final v = _sdView(store);
+      final boards = v['boards'] as List;
+      (boards[0] as Map)['privileges'] = 3 - pool;
+      (boards[1] as Map)['privileges'] = 0;
+      (v['market'] as Map)['privilege_pool'] = pool;
+      return v;
+    }
+
+    Color? slotColor(int i) {
+      final slot = tester.widget<Container>(
+        find.byKey(ValueKey('sd-privilege-slot-$i')),
+      );
+      return (slot.decoration as BoxDecoration).color;
+    }
+
+    store.setView(withPool(2));
+    await _pumpSd(tester, store, size: const Size(360, 640));
+    expect([slotColor(0), slotColor(1), slotColor(2)],
+        [Poster.yellow, Poster.yellow, Poster.cream]);
+    await tester.tap(find.byKey(const ValueKey('sd-tab-tokens')));
+    await tester.pumpAndSettle();
+    store.setView(withPool(1));
+    await tester.pump();
+    expect(find.byTooltip('场上特权 1/3，我方 2 张，对手 0 张'), findsOneWidget);
+    expect([slotColor(0), slotColor(1), slotColor(2)],
+        [Poster.yellow, Poster.cream, Poster.cream]);
+  });
+
+  testWidgets('两边显示声望和王冠，已购牌入口只打开我方的牌', (tester) async {
+    final store = await _store();
+    final v = _sdView(store);
+    final boards = v['boards'] as List;
+    (boards[1] as Map)['cards'] = ['Carte_35'];
+    store.setView(v);
+    await _pumpSd(tester, store, size: const Size(360, 640));
+
+    expect(find.text('声望 0/20'), findsOneWidget);
+    expect(find.text('声望 1/20'), findsOneWidget);
+    expect(find.text('王冠 0/10'), findsNWidgets(2));
+    const myCard = ValueKey('sd-owned-card-Carte_5');
+    const opponentCard = ValueKey('sd-owned-card-Carte_35');
+    expect(find.byKey(myCard), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('sd-owned-cards')));
+    await tester.pumpAndSettle();
+    expect(find.text('我的已购牌'), findsOneWidget);
+    expect(find.byKey(myCard), findsOneWidget);
+    expect(find.byKey(opponentCard), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -32,6 +32,34 @@ class _SettingsPageState extends State<SettingsPage> {
     super.dispose();
   }
 
+  Widget _level(String label, double value, ValueChanged<double> change,
+          {ValueChanged<double>? onEnd}) =>
+      Row(children: [
+        Text(label, style: PosterText.body),
+        Expanded(
+            child: Slider(
+          activeColor: Poster.ink,
+          inactiveColor: Poster.yellow,
+          value: value,
+          divisions: 20,
+          onChanged: change,
+          onChangeEnd: onEnd,
+          semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+        )),
+        SizedBox(
+            width: 44,
+            child: Text('${(value * 100).round()}%',
+                textAlign: TextAlign.end, style: PosterText.caption)),
+      ]);
+
+  Widget _option(String name, bool value, ValueChanged<bool> change) =>
+      SizedBox(
+          height: 46,
+          child: Row(children: [
+            Expanded(child: Text(name, style: PosterText.body)),
+            PosterSwitch(value: value, onChanged: change, label: name)
+          ]));
+
   void _goTab(BuildContext context, PosterTab tab) {
     final nav = Navigator.of(context);
     switch (tab) {
@@ -269,7 +297,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           style: PosterText.body.copyWith(
                               fontWeight: FontWeight.w900, fontSize: 16)),
                       const SizedBox(height: 4),
-                      Text('关闭音效与触觉反馈', style: PosterText.caption),
+                      Text('音乐、音效和触感', style: PosterText.caption),
                     ],
                   ),
                 ),
@@ -295,6 +323,18 @@ class _SettingsPageState extends State<SettingsPage> {
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          PosterCard(
+              child: Column(children: [
+            _level(
+                '配乐', store.sfx.musicVolume, (v) => store.setAudio(music: v)),
+            _level('音效', store.sfx.volume, (v) => store.setAudio(sound: v),
+                onEnd: (_) => store.sfx.play(SfxKind.card)),
+            _option(
+                '触感反馈', store.sfx.haptics, (v) => store.setAudio(haptic: v)),
+            _option(
+                '减少动态', store.reduceMotion, (v) => store.setAudio(reduce: v)),
+          ])),
           const SizedBox(height: 18),
           const PosterSection(
               label: '关于', en: 'ABOUT', icon: Icons.info_outline),

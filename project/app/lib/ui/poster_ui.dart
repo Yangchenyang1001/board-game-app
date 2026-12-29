@@ -13,9 +13,21 @@ import '../sfx/sfx.dart';
 import '../state/app_store.dart';
 import '../theme/poster_theme.dart';
 import 'poster_icons.dart';
+import 'game_shell.dart' show StoreScope;
 
 /// 一级页面标签（底部墨栏只在这些页面出现）。
 enum PosterTab { home, rules, history, settings }
+
+String sceneAsset(BuildContext context, String name) {
+  final group = switch (name) {
+    'ma_board' => 'M',
+    'sd_board' => 'S',
+    _ => null,
+  };
+  if (group == null) return 'assets/compact/$name.webp';
+  final scope = context.dependOnInheritedWidgetOfExactType<StoreScope>();
+  return scope?.notifier?.gamePicture(group) ?? 'assets/compact/${group}1.webp';
+}
 
 /// 统一轻提示（墨底奶油字，浮于内容上方）。
 void posterToast(BuildContext context, String message, {bool error = false}) {
@@ -107,7 +119,7 @@ class PosterPageScaffold extends StatelessWidget {
   final Widget? dockPanel;
   final Widget? leading;
 
-  /// 背景插画名（assets/art/backgrounds/<name>.png），缺图时自动沿用橙底。
+  /// 对局按场次固定底图，其余页面使用同名压缩插画。
   final String? backgroundAsset;
   final EdgeInsets padding;
 
@@ -130,9 +142,12 @@ class PosterPageScaffold extends StatelessWidget {
               child: IgnorePointer(
                 child: ExcludeSemantics(
                   child: Opacity(
-                    opacity: 0.55,
+                    opacity:
+                        const ['ma_board', 'sd_board'].contains(backgroundAsset)
+                            ? 1
+                            : 0.55,
                     child: Image.asset(
-                      'assets/art/backgrounds/$backgroundAsset.png',
+                      sceneAsset(context, backgroundAsset!),
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                     ),
@@ -151,6 +166,8 @@ class PosterPageScaffold extends StatelessWidget {
                         Poster.pagePadding, 14, Poster.pagePadding, 0),
                     child: PosterTopBar(
                       title: title,
+                      onColor: backgroundAsset == 'sd_board' ||
+                          backgroundAsset == 'ma_board',
                       showBack: showBack,
                       onBack: onBack,
                       actions: actions,
@@ -190,12 +207,15 @@ class PosterTopBar extends StatelessWidget {
     super.key,
     required this.title,
     this.showBack = false,
+    this.onColor = false,
     this.onBack,
     this.actions = const <Widget>[],
     this.leading,
   });
 
   final String title;
+
+  final bool onColor;
 
   /// 非一级页面（规则库/设置/加入房间/大厅等）必须为 true。
   final bool showBack;
@@ -219,16 +239,29 @@ class PosterTopBar extends StatelessWidget {
           ],
           if (leading != null) leading!,
           Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: PosterText.titleFamily,
-                fontSize: 24,
-                height: 1.1,
-                fontWeight: FontWeight.w400,
-                color: Poster.ink,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: PosterText.titleFamily,
+                    fontSize: 24,
+                    height: 1.1,
+                    fontWeight: FontWeight.w400,
+                    color: onColor ? Poster.cream : Poster.ink,
+                    shadows: onColor
+                        ? const [
+                            Shadow(offset: Offset(1.5, 2), color: Poster.ink),
+                            Shadow(offset: Offset(-1, -1), color: Poster.ink),
+                            Shadow(offset: Offset(-1, 1), color: Poster.ink),
+                            Shadow(offset: Offset(1, -1), color: Poster.ink),
+                          ]
+                        : null,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1101,9 +1134,14 @@ class ArtSlot extends StatelessWidget {
   final Widget? fallback;
   final BoxFit fit;
 
-  String get _path => assetId.endsWith('.png')
-      ? 'assets/art/$assetId'
-      : 'assets/art/$assetId.png';
+  String get _path {
+    if (assetId.startsWith('athletes/') || assetId.startsWith('sd/cards/')) {
+      return 'assets/compact/$_shortLabel.webp';
+    }
+    return assetId.endsWith('.png')
+        ? 'assets/art/$assetId'
+        : 'assets/art/$assetId.png';
+  }
 
   String get _shortLabel {
     final clean = assetId.endsWith('.png')
@@ -1367,10 +1405,19 @@ class _PressableState extends State<_Pressable> {
       onTapDown: enabled ? (_) => setState(() => _down = true) : null,
       onTapCancel: enabled ? () => setState(() => _down = false) : null,
       onTapUp: enabled ? (_) => setState(() => _down = false) : null,
-      onTap: widget.onTap,
+      onTap: !enabled
+          ? null
+          : () {
+              final store =
+                  context.getInheritedWidgetOfExactType<StoreScope>()?.notifier;
+              store?.sfx.play(SfxKind.tap);
+              widget.onTap!();
+            },
       child: AnimatedScale(
         scale: _down ? widget.scale : 1.0,
-        duration: const Duration(milliseconds: 80),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 80),
         curve: Curves.easeOut,
         child: widget.child,
       ),

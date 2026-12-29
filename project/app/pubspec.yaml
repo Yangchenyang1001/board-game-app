@@ -1,6 +1,6 @@
 name: boardgame_app
 description: 局域网桌游 App（第一期：胡闹运动会 + 璀璨宝石对决）。房主设备内嵌权威服务器。
-version: 0.2.0
+version: 0.2.1+2
 publish_to: none
 
 environment:
@@ -27,20 +27,18 @@ flutter:
     - assets/rules/magical_athlete/
     - assets/rules/splendor_duel/
     - assets/art/
-    - assets/art/athletes/
-    - assets/art/backgrounds/
+    - assets/compact/
     - assets/art/icons/
     - assets/art/ui/
     - assets/art/ma/
     - assets/art/sd/gems/
-    - assets/art/sd/cards/
   fonts:
     - family: STHupo
       fonts:
-        - asset: assets/fonts/STHUPO.TTF
+        - asset: assets/fonts/ui-STHUPO.TTF
     - family: CooperBlack
       fonts:
         - asset: assets/fonts/COOPBL.TTF
     - family: NotoSansSC
       fonts:
-        - asset: assets/fonts/NotoSansSC-VF.ttf
+        - asset: assets/fonts/ui-NotoSansSC-VF.ttf

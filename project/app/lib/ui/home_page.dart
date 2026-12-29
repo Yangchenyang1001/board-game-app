@@ -1,4 +1,4 @@
-/// P1 首页：编辑海报风（v5 首页基准）。
+/// 首页：双游戏纸票，原始海报及交互稿见 double-bill-v2.1。
 /// 规范见 docs/05-design/ui-style-spec.md；骨架：顶栏 / Hero 纸面板 + 2.5D 骰子 /
 /// 主操作 / 游戏库分组标题 / 票据卡 / 底部提示 / 底部墨栏。
 library;
@@ -27,33 +27,20 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage>
-    with WidgetsBindingObserver, RouteAware {
-  static const List<String> _backgrounds = [
-    'assets/art/backgrounds/home.png',
-    'assets/art/backgrounds/lobby.png',
-    'assets/art/backgrounds/result.png',
-  ];
-  // 首页内容按 375×812 设计稿固定排版：基础 736，有“上局未结束”条时 +68。
-  static const double _baseHeight = 736;
+class _HomePageState extends State<HomePage> with RouteAware {
+  // 首页内容按 375×812 设计稿固定排版：基础 752，有“上局未结束”条时 +68。
+  static const double _baseHeight = 752;
   static const double _resumeExtra = 68;
 
-  final math.Random _rng = math.Random();
-  int _backgroundIndex = 0;
-  ModalRoute<dynamic>? _route;
-
-  @override
-  void initState() {
-    super.initState();
-    _backgroundIndex = _rng.nextInt(_backgrounds.length);
-    WidgetsBinding.instance.addObserver(this);
-  }
+  int? _backgroundIndex;
+  PageRoute<dynamic>? _route;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _backgroundIndex ??= StoreScope.of(context).homePictures.draw();
     final route = ModalRoute.of(context);
-    if (route is ModalRoute<dynamic> && !identical(route, _route)) {
+    if (route is PageRoute<dynamic> && !identical(route, _route)) {
       if (_route != null) appRouteObserver.unsubscribe(this);
       _route = route;
       appRouteObserver.subscribe(this, route);
@@ -63,25 +50,14 @@ class _HomePageState extends State<HomePage>
   @override
   void dispose() {
     appRouteObserver.unsubscribe(this);
-    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
-  void didPopNext() => _rotateBackground();
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _rotateBackground();
-  }
-
-  void _rotateBackground() {
-    if (!mounted || _backgrounds.length < 2) return;
-    // 每次重新露出首页随机换一张，且不与当前重复。
-    final step = 1 + _rng.nextInt(_backgrounds.length - 1);
-    setState(() {
-      _backgroundIndex = (_backgroundIndex + step) % _backgrounds.length;
-    });
+  void didPopNext() {
+    if (!mounted) return;
+    final deck = StoreScope.of(context).homePictures;
+    setState(() => _backgroundIndex = deck.draw());
   }
 
   @override
@@ -99,8 +75,9 @@ class _HomePageState extends State<HomePage>
               child: IgnorePointer(
                 child: ExcludeSemantics(
                   child: Image.asset(
-                    _backgrounds[_backgroundIndex],
-                    key: ValueKey(_backgroundIndex),
+                    'assets/compact/H$_backgroundIndex.webp',
+                    color: const Color(0xB9FFF2D9),
+                    colorBlendMode: BlendMode.srcOver,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, __, ___) => const SizedBox.shrink(),
@@ -119,12 +96,12 @@ class _HomePageState extends State<HomePage>
                         _baseHeight + (resume == null ? 0 : _resumeExtra);
                     // 固定一页：任何屏幕高度只整体等比缩小，不再出现滚动条。
                     return Align(
-                      alignment: Alignment.topCenter,
+                      alignment: Alignment.center,
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        alignment: Alignment.topCenter,
+                        alignment: Alignment.center,
                         child: SizedBox(
-                          width: constraints.maxWidth,
+                          width: constraints.maxWidth.clamp(375.0, 430.0),
                           height: designHeight,
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(
@@ -133,22 +110,23 @@ class _HomePageState extends State<HomePage>
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 _TopBar(store: store),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 8),
                                 NoticeBoardHero(
                                   onRoll: () => store.sfx.play(SfxKind.dice),
+                                  onFlip: () => store.sfx.play(SfxKind.card),
                                 ),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 12),
                                 SizedBox(
                                     height: 54,
                                     child: _ActionsRow(store: store)),
-                                const SizedBox(height: 10),
+                                const SizedBox(height: 14),
                                 if (resume != null) ...[
                                   _ResumeStrip(record: resume),
                                   const SizedBox(height: 8),
                                 ],
                                 const SizedBox(
                                     height: 30, child: _SectionHeader()),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 10),
                                 _Library(store: store),
                               ],
                             ),
@@ -198,13 +176,20 @@ class _PressableState extends State<_Pressable> {
       enabled: enabled,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
+        onTap: !enabled
+            ? null
+            : () {
+                StoreScope.of(context).sfx.play(SfxKind.tap);
+                widget.onTap!();
+              },
         onTapDown: enabled ? (_) => setState(() => _down = true) : null,
         onTapUp: enabled ? (_) => setState(() => _down = false) : null,
         onTapCancel: enabled ? () => setState(() => _down = false) : null,
         child: AnimatedScale(
           scale: _down ? widget.scale : 1,
-          duration: const Duration(milliseconds: 90),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 90),
           curve: Curves.easeOut,
           child: widget.child,
         ),
@@ -222,7 +207,7 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 42,
+      height: 44,
       child: Row(
         children: [
           ExcludeSemantics(
@@ -394,7 +379,7 @@ class _Library extends StatelessWidget {
           stubFg: Poster.ink,
           title: '胡闹运动会',
           en: 'MAGICAL ATHLETE',
-          desc: '轮抽运动员、暗选派员、掷骰竞速，\n四场争夺金银铜。',
+          desc: '暗选运动员，掷骰竞速。\n四场比赛，争夺奖牌。',
           players: '2–6 人',
           onRules: () => _openRules(context, 'magical_athlete'),
           onCreate: () => store.hostRoom('magical_athlete'),
@@ -409,7 +394,7 @@ class _Library extends StatelessWidget {
           stubFg: Poster.cream,
           title: '璀璨宝石对决',
           en: 'SPLENDOR DUEL',
-          desc: '拿筹码、购珠宝卡、攒声望与王冠，\n三条胜利路线。',
+          desc: '收集筹码，购买珠宝。\n争夺声望与王冠。',
           players: '2 人',
           onRules: () => _openRules(context, 'splendor_duel'),
           onCreate: () => store.hostRoom('splendor_duel'),
@@ -478,6 +463,7 @@ class _TicketCardState extends State<_TicketCard>
 
   void _tearAndOpen() {
     if (_tearing) return;
+    StoreScope.of(context).sfx.play(SfxKind.card);
     if (MediaQuery.of(context).disableAnimations) {
       widget.onRules();
       return;
@@ -689,77 +675,79 @@ class _CardBodyContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.1,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Text(title,
-                    style: PosterText.cardTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-              ),
-              const SizedBox(width: 4),
-              Transform.rotate(
-                angle: -4 * math.pi / 180,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Poster.glossMiniTop, Poster.ink],
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(title,
+                        style: PosterText.cardTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                  ),
+                  const SizedBox(width: 4),
+                  Transform.rotate(
+                    angle: -4 * math.pi / 180,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 5, vertical: 4),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Poster.glossMiniTop, Poster.ink],
+                        ),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: Poster.ink, width: 1.5),
+                        boxShadow: const [
+                          BoxShadow(
+                              color: Poster.accent,
+                              offset: Offset(2, 2),
+                              spreadRadius: 1.5),
+                          BoxShadow(color: Poster.cream, spreadRadius: 1.5),
+                        ],
+                      ),
+                      child: const Text('ADMIT ONE', style: PosterText.admit),
                     ),
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: Poster.ink, width: 1.5),
-                    boxShadow: const [
-                      BoxShadow(
-                          color: Poster.accent,
-                          offset: Offset(2, 2),
-                          spreadRadius: 1.5),
-                      BoxShadow(color: Poster.cream, spreadRadius: 1.5),
-                    ],
                   ),
-                  child: const Text('ADMIT ONE', style: PosterText.admit),
-                ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(en,
+                  style: PosterText.cardEn,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 5),
+              Text(desc, style: PosterText.body, maxLines: 2),
+              const Spacer(),
+              Row(
+                children: [
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _Pill(text: players, dotColor: Poster.blue),
+                          const SizedBox(width: 4),
+                          const _Pill(text: '约 30 分钟', dotColor: Poster.red),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  PosterMiniButton(label: '创建', primary: true, onTap: onCreate),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 2),
-          Text(en,
-              style: PosterText.cardEn,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 5),
-          Text(desc, style: PosterText.body, maxLines: 2),
-          const Spacer(),
-          Row(
-            children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _Pill(text: players, dotColor: Poster.blue),
-                      const SizedBox(width: 4),
-                      const _Pill(text: '约 30 分钟', dotColor: Poster.red),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 5),
-              PosterMiniButton(label: '创建', primary: true, onTap: onCreate),
-            ],
-          ),
-        ],
-      ),
-    );
+        ));
   }
 }
 

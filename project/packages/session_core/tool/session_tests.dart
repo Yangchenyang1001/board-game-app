@@ -289,13 +289,28 @@ void main() {
     h.hostAct(CMsg.ready, {'ready': true}, 1);
     c.ready(true);
     h.hostAct(CMsg.start, {}, 2);
-    // 给 seat0 一张预留卡，检查 seat1 客户端视图掩码
+    var seq = 40;
+    toMandatory(h, c, () => seq++);
     final sd = h.host.session as SdSessionState;
-    sd.boards[0].reserved.add(sd.market.decks[0].isNotEmpty ? sd.market.decks[0].first : 'L1C01');
-    final view = sd.viewFor(1);
+    if (sd.turnSeat == 1) {
+      final pos = sd.market.board.indexWhere((x) => x != null && x != TokenColor.gold);
+      act(h, c, 1, 'take_tokens', {'positions': [pos]}, seq++);
+      toMandatory(h, c, () => seq++);
+    }
+    final top = (h.host.session as SdSessionState).market.decks.first.last;
+    final received = <Envelope>[];
+    h.bus.registerClient('host', received.add);
+    c.takeEvents();
+    act(h, c, 0, 'reserve', {'source': 'deck', 'level': 1}, seq++);
+    final view = c.state!;
     final boards = (view['boards'] as List).cast<Map<String, Object?>>();
     eq(boards[0]['reserved'], ['hidden'], 'opp masked');
     ok(!view.containsKey('rng'), 'rng hidden');
+    final opponentEvent = c.takeEvents().firstWhere((e) => e['kind'] == Ev.reserve);
+    eq(opponentEvent['data'], {'seat': 0, 'source': 'deck', 'level': 1}, 'opponent event masked');
+    final ownerDelta = received.firstWhere((e) => e.type == SMsg.event);
+    final ownerEvent = (ownerDelta.payload['events'] as List).firstWhere((e) => e['kind'] == Ev.reserve);
+    eq(ownerEvent['data']['card_id'], top, 'owner knows the drawn card');
   });
 
   t('MA flow: start → draft event reaches clients', () {
