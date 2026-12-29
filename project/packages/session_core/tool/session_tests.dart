@@ -96,6 +96,59 @@ void toMandatory(Harness h, ClientSession c, int Function() nextSeq) {
 void main() {
   final assets = loadAssets();
 
+  for (final game in legacyContent) {
+    t('legacy client joins, plays and reconnects to $game', () {
+      final h = Harness(assets)..createRoom(game);
+      final c = h.client('old');
+      h.bus.toHost('old', Envelope(type: CMsg.join, payload: {'nick': '旧版', 'app_ver': '0.1.0'}));
+      ok(c.joinToken != null);
+      h.hostAct(CMsg.ready, {'ready': true}, 1);
+      c.ready(true);
+      h.hostAct(CMsg.start, {}, 2);
+      eq(c.gameId, game);
+      final back = h.client('back');
+      h.bus.toHost('back', Envelope(type: CMsg.rejoin, payload: {'join_token': c.joinToken}));
+      eq(back.playerId, c.playerId);
+      ok(back.state != null);
+    });
+  }
+
+  t('unsupported modes blocked before seating, rejoining or applying state', () {
+    final h = Harness(assets)..createRoom('splendor_duel');
+    final c = h.client('guest');
+    String? code;
+    c.onError = (value, _) => code = value;
+    final room = h.host.room!;
+    room.mode = 'future';
+    h.bus.toHost('guest', Envelope(type: CMsg.join, payload: {'nick':'旧版'}));
+    eq(code, ErrCode.version);
+    eq(room.players.length, 1);
+    room.mode = null;
+    c.join('新版');
+    ok(c.joinToken != null);
+    room.mode = 'future';
+    code = null;
+    final epoch = room.epoch;
+    c.rejoin();
+    eq(code, ErrCode.version);
+    eq(room.epoch, epoch);
+    code = null;
+    c.onMessage(Envelope(type:SMsg.lobby, payload:room.lobbyJson()));
+    eq(code, ErrCode.version);
+    eq(c.lobby?['mode'], null);
+    ok(!h.host.restore(h.host.snapshot()));
+  });
+
+  t('new client accepts legacy lobby, host rejects incompatible game switch', () {
+    final h = Harness(assets)..createRoom('magical_athlete');
+    final guest = h.client('guest');
+    guest.onMessage(Envelope(type:SMsg.joinOk, payload:{'lobby':{'game_id':'magical_athlete'},'join_token':'legacy'}));
+    eq(guest.joinToken, 'legacy');
+    h.bus.toHost('guest', Envelope(type:CMsg.join, payload:{'supported_content':['magical_athlete']}));
+    h.hostAct(CMsg.setGame, {'game_id':'splendor_duel'});
+    eq(h.host.room!.gameId,'magical_athlete');
+  });
+
   t('join + lobby + ready + start (SD)', () {
     final h = Harness(assets);
     h.createRoom('splendor_duel');

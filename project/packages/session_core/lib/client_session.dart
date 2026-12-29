@@ -43,7 +43,7 @@ class ClientSession {
   void join(String nick, {String avatarId = kDefaultAvatarId, String colorId = kDefaultColorId}) =>
       io.send(Envelope(type: CMsg.join, payload: {
         'nick': nick,
-        'app_ver': '0.1.0',
+        'supported_content': supportedContent.toList(),
         'uid': uid,
         'avatar_id': avatarId,
         'color_id': colorId,
@@ -52,7 +52,9 @@ class ClientSession {
     if (joinToken == null) return;
     // 与房主 _rejoin 的 player.lastSeq = 0 配对：新连接从 seq 1 重新计数。
     _actionSeq = 0;
-    io.send(Envelope(type: CMsg.rejoin, payload: {'join_token': joinToken}));
+    io.send(Envelope(type: CMsg.rejoin, payload: {
+      'join_token': joinToken, 'supported_content': supportedContent.toList(),
+    }));
   }
   void heartbeat() => io.send(Envelope(type: CMsg.heartbeat));
   void leave() => io.send(Envelope(type: CMsg.leave));
@@ -77,6 +79,19 @@ class ClientSession {
 
   /// 接收服务器消息。
   void onMessage(Envelope env) {
+    final info = switch (env.type) {
+      SMsg.joinOk => env.payload['lobby'],
+      SMsg.lobby => env.payload,
+      SMsg.gameStart || SMsg.resume || SMsg.event => env.payload['room'],
+      _ => null,
+    };
+    if (info is Map && info['game_id'] is String) {
+      final game = info['game_id'], mode = info['mode'];
+      if (!supportedContent.contains(mode == null ? game : '$game@$mode')) {
+        onError?.call(ErrCode.version, contentMismatch);
+        return;
+      }
+    }
     switch (env.type) {
       case SMsg.joinOk:
         joinToken = env.payload['join_token'] as String?;

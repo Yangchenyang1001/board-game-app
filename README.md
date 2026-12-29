@@ -1,6 +1,10 @@
 # 摆局 TableUp · 局域网桌游派对
 
-**Android 试玩版 v0.2.1** · [下载 ARM64 安装包（16.2 MB）](https://github.com/Yangchenyang1001/board-game-app/releases/download/v0.2.1/TableUp-0.2.1-arm64-v8a.apk) · [其他机型、校验值和更新说明](https://github.com/Yangchenyang1001/board-game-app/releases/tag/v0.2.1)
+**Android 试玩版 v0.2.2** · [下载 ARM64 安装包（16.2 MB）](https://github.com/Yangchenyang1001/board-game-app/releases/download/v0.2.2/TableUp-0.2.2-arm64-v8a.apk) · [其他机型、校验值和更新说明](https://github.com/Yangchenyang1001/board-game-app/releases/tag/v0.2.2)
+
+**升级时请直接覆盖安装，保留本机战绩。** 0.2.1 用户先下载一次相同架构的 APK。之后离开房间，点「设置 → 关于 → 检查更新」即可联网检查并下载新版。首次使用按安卓提示允许摆局安装应用，返回后确认更新。下载包含本仓库的试玩预发布版。
+
+局域网对局无需联网检查版本。0.2.1 与 0.2.2 可以一起玩胡闹运动会和璀璨宝石对决的基础玩法。新游戏或新模式需要所有玩家都支持。
 
 多数安卓手机选 ARM64。此版使用调试签名，供体验与测试。下载 APK 即可安装，源码压缩包不含安装程序。iOS 版本尚未验证。
 
@@ -126,8 +130,8 @@ flutter analyze                    # 静态检查（应无问题）
 
 ## 版本与分支
 
-- [v0.2.1 源码](https://github.com/Yangchenyang1001/board-game-app/tree/v0.2.1) · [打包与验证记录](docs/06-testing/tableup-0.2.1-android.md)
-- 本次发布分支为 `release/v0.2.1`，历史开发分支为 `dev/v0.2.0`。
+- [v0.2.2 源码](https://github.com/Yangchenyang1001/board-game-app/tree/v0.2.2) · [升级、联机兼容与发布记录](docs/06-testing/tableup-0.2.2-android.md)
+- 本次发布分支为 `release/v0.2.2`。上一版见 [v0.2.1 验证记录](docs/06-testing/tableup-0.2.1-android.md)。
 - 提交约定：`fix:` 缺陷修复、`feat:` 新功能、`chore:` 版本/工具/文档；body 列缺陷编号（B-xx/E-xx，见 review-impl）。
 
 ## 已知限制 / 占位

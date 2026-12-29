@@ -14,10 +14,13 @@ import kotlin.math.sin
 import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
+    private val updates by lazy { UpdateInstaller(this) }
     private var multicastLock: WifiManager.MulticastLock? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "boardgame/updates")
+            .setMethodCallHandler(updates)
         // 局域网发现：WiFi 驱动默认丢弃广播/多播包，持有 MulticastLock 才能收到 UDP 信标。
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "boardgame/multicast")
             .setMethodCallHandler { call, result ->
@@ -73,6 +76,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        updates.resume()
         music.foreground = true
     }
 

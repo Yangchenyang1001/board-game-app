@@ -13,6 +13,7 @@ import 'history_page.dart';
 import 'poster_ui.dart';
 import 'profile_options.dart';
 import 'rules_page.dart';
+import 'update_row.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -343,11 +344,10 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('App 版本：${AppConfig.appVersion}', style: PosterText.body),
-                const SizedBox(height: 4),
-                Text('协议版本：v${AppConfig.protocolVersion}',
-                    style: PosterText.body),
-                const SizedBox(height: 4),
+                UpdateRow(inRoom: store.inRoom),
+                const SizedBox(height: 10),
+                const PosterDashed(color: Poster.ink, thickness: 1.5, dash: 4, gap: 4),
+                const SizedBox(height: 10),
                 Text('规则数据：胡闹运动会 36 运动员 / 璀璨宝石对决 67 卡 + 4 皇室',
                     style: PosterText.caption),
                 const SizedBox(height: 10),

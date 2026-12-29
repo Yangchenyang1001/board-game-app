@@ -132,9 +132,8 @@ class HostSession {
     if (r == null || r.state == RoomState.dissolved) {
       return io.sendTo(connId, Envelope(type: SMsg.error, payload: {'code': ErrCode.roomClosed, 'msg': ErrCode.msg(ErrCode.roomClosed)}));
     }
-    if ((p['app_ver'] as String?) != null && p['app_ver'] != '0.1.0') {
-      // App 版本不一致按协议版本处理（宽松：仅协议 v 强校验）
-    }
+    final content = peerContent(p);
+    if (!content.contains(r.contentId)) return _errConn(connId, ErrCode.version, contentMismatch);
     if (r.state != RoomState.lobby) return _errConn(connId, ErrCode.gameStarted);
     if (r.players.length >= r.maxPlayers) return _errConn(connId, ErrCode.roomFull);
     final nick = (p['nick'] as String?) ?? '玩家';
@@ -151,6 +150,7 @@ class HostSession {
       colorId: colorId.isEmpty ? kDefaultColorId : colorId,
       lastHeartbeatMs: io.nowMs(),
     );
+    player.content = content;
     r.players.add(player);
     _bind(connId, pid);
     io.sendTo(connId, Envelope(type: SMsg.joinOk, payload: {'join_token': player.joinToken, 'player_id': pid, 'lobby': r.lobbyJson()}));
@@ -167,6 +167,9 @@ class HostSession {
     if (r == null || player == null || r.state == RoomState.dissolved) {
       return _errConn(connId, ErrCode.badToken);
     }
+    final content = peerContent(p);
+    if (!content.contains(r.contentId)) return _errConn(connId, ErrCode.version, contentMismatch);
+    player.content = content;
     _bind(connId, player.playerId);
     // 重连后客户端 action seq 从 1 重新计数（见 ClientSession.rejoin），
     // 若保留旧 lastSeq，新动作会被 seq 幂等判断静默丢弃。
@@ -325,8 +328,13 @@ class HostSession {
     if (!pl.isHost) return _err(pl.playerId, ErrCode.notHost);
     if (room!.state != RoomState.lobby) return _err(pl.playerId, ErrCode.illegal, '非大厅阶段');
     final g = p['game_id'] as String?;
-    if (g != 'magical_athlete' && g != 'splendor_duel') return _err(pl.playerId, ErrCode.illegal, '未知游戏');
-    room!.gameId = g!;
+    final mode = p['mode'];
+    final id = mode == null ? g : '$g@$mode';
+    if (g == null || g.contains('@') || (mode != null && mode is! String) ||
+        !supportedContent.contains(id)) return _err(pl.playerId, ErrCode.illegal, '未知游戏');
+    if (!_compatible(id!)) return _err(pl.playerId, ErrCode.illegal, '有玩家未更新，无法切换到该内容');
+    room!.gameId = g;
+    room!.mode = mode as String?;
     room!.resumeHint = null;
     for (final pl in room!.players) {
       pl.ready = false;
@@ -334,10 +342,14 @@ class HostSession {
     _lobbyBroadcast();
   }
 
+  bool _compatible(String id) =>
+      room!.players.every((p) => p.isHost || p.content.contains(id));
+
   void _start(Player p) {
     final r = room!;
     if (!p.isHost) return _err(p.playerId, ErrCode.notHost);
     if (r.state != RoomState.lobby) return _err(p.playerId, ErrCode.illegal, '非大厅阶段');
+    if (!_compatible(r.contentId)) return _err(p.playerId, ErrCode.illegal, '有玩家需要更新后才能开始');
     if (!r.allReady) return _err(p.playerId, ErrCode.illegal, '尚有玩家未准备');
     if (!r.countOk) return _err(p.playerId, ErrCode.gameCount);
     r.matchId = _newMatchId();
@@ -505,7 +517,7 @@ class HostSession {
     if ((snapshot['schema_ver'] as num?)?.toInt() != snapshotSchemaVersion) return false;
     try {
       final old = Room.fromJson((snapshot['room'] as Map).cast<String, Object?>());
-      if (old.matchId.isEmpty || old.gameId != r.gameId) return false;
+      if (old.matchId.isEmpty || old.contentId != r.contentId) return false;
       if (old.state != RoomState.playing && old.state != RoomState.paused) return false;
       final sess = snapshot['session'] as Map?;
       if (sess == null) return false;
@@ -539,7 +551,7 @@ class HostSession {
     if ((snap['schema_ver'] as num?)?.toInt() != snapshotSchemaVersion) return false;
     try {
       final old = Room.fromJson((snap['room'] as Map).cast<String, Object?>());
-      if (old.matchId.isEmpty || old.gameId != r.gameId) return false;
+      if (old.matchId.isEmpty || old.contentId != r.contentId) return false;
       if (old.state != RoomState.playing && old.state != RoomState.paused) return false;
       final sess = snap['session'] as Map?;
       if (sess == null) return false;
@@ -625,6 +637,7 @@ class HostSession {
     if ((snap['schema_ver'] as num?)?.toInt() != snapshotSchemaVersion) return false;
     try {
       final r = Room.fromJson((snap['room'] as Map).cast<String, Object?>());
+      if (!supportedContent.contains(r.contentId)) return false;
       room = r;
       final sess = snap['session'] as Map?;
       if (sess != null) {

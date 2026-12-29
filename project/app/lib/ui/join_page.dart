@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:session_core/session_core.dart' show supportedContent;
 
 import '../config.dart';
 import '../net/discovery.dart';
@@ -208,7 +209,13 @@ class _RoomTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final gameName = beacon.gameId == 'magical_athlete' ? '胡闹运动会' : '璀璨宝石对决';
+    final compatible = beacon.protocolV == AppConfig.protocolVersion &&
+        supportedContent.contains(beacon.gameId);
+    final gameName = switch (beacon.gameId) {
+      'magical_athlete' => '胡闹运动会',
+      'splendor_duel' => '璀璨宝石对决',
+      _ => '新版内容',
+    };
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: PosterCard(
@@ -265,10 +272,10 @@ class _RoomTile extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             PosterMiniButton(
-              label: '加入',
+              label: compatible ? '加入' : '需更新',
               primary: true,
-              enabled: !busy,
-              onTap: busy ? null : () => store.joinBeacon(beacon),
+              enabled: !busy && compatible,
+              onTap: busy || !compatible ? null : () => store.joinBeacon(beacon),
             ),
           ],
         ),

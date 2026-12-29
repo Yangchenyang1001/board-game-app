@@ -4,6 +4,18 @@ library;
 const String kDefaultAvatarId = 'alchemist';
 const String kDefaultColorId = 'ruby';
 
+// Frozen baseline for peers predating content negotiation. Never extend this set.
+const legacyContent = {'magical_athlete', 'splendor_duel'};
+// New games get their own ID, incompatible modes use e.g. magical_athlete@2.
+const supportedContent = {...legacyContent};
+const contentMismatch = '此房间使用了新版游戏内容，请先更新摆局';
+
+Set<String> peerContent(Map<String, Object?> payload) {
+  if (!payload.containsKey('supported_content')) return legacyContent;
+  final value = payload['supported_content'];
+  return value is List ? value.whereType<String>().toSet() : <String>{};
+}
+
 enum RoomState { lobby, playing, paused, over, dissolved }
 
 enum Conn { online, offline }
@@ -11,6 +23,8 @@ enum Conn { online, offline }
 RoomState roomStateFrom(String s) => RoomState.values.firstWhere((e) => e.name == s, orElse: () => RoomState.lobby);
 
 class Player {
+  // Connection capabilities are renegotiated on rejoin, never restored from disk.
+  Set<String> content = legacyContent;
   final String playerId;
   String nickname;
   final String joinToken;
@@ -88,6 +102,8 @@ class Room {
   final String roomId;
   String roomName;
   String gameId; // magical_athlete / splendor_duel
+  String? mode;
+  String get contentId => mode == null ? gameId : '$gameId@$mode';
   final String hostPlayerId;
   RoomState state;
   int wsPort;
@@ -103,6 +119,7 @@ class Room {
     required this.roomId,
     required this.roomName,
     required this.gameId,
+    this.mode,
     required this.hostPlayerId,
     required this.wsPort,
     this.state = RoomState.lobby,
@@ -152,6 +169,7 @@ class Room {
   }
 
   Map<String, Object?> lobbyJson() => {
+        if (mode != null) 'mode': mode,
         'room_id': roomId,
         'room_name': roomName,
         'game_id': gameId,
@@ -166,6 +184,7 @@ class Room {
       };
 
   Map<String, Object?> toJson() => {
+        if (mode != null) 'mode': mode,
         'room_id': roomId,
         'room_name': roomName,
         'game_id': gameId,
@@ -184,6 +203,7 @@ class Room {
         roomId: j['room_id'] as String,
         roomName: j['room_name'] as String,
         gameId: j['game_id'] as String,
+        mode: j['mode'] as String?,
         hostPlayerId: j['host_player_id'] as String,
         wsPort: (j['ws_port'] as num).toInt(),
         state: roomStateFrom(j['state'] as String),

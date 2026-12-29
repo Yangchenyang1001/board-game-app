@@ -426,7 +426,7 @@ class AppStore extends ChangeNotifier {
         roomId: r.roomId,
         roomName: r.roomName,
         hostNick: r.host.nickname,
-        gameId: r.gameId,
+        gameId: r.contentId,
         playerCount: r.players.length,
         maxPlayers: r.maxPlayers,
         wsPort: io.boundPort ?? AppConfig.wsBasePort,

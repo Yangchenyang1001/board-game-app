@@ -74,6 +74,7 @@ class ErrCode {
 
   static String msg(String code, [String? detail]) {
     final base = text[code] ?? '未知错误';
+    if (code == version && detail != null) return detail;
     if (code == illegal && detail != null && detail.isNotEmpty) return '操作不合法：$detail';
     if (code == dataInvalid && detail != null && detail.isNotEmpty) return '规则数据错误：$detail';
     return base;
